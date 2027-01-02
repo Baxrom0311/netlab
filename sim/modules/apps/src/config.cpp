@@ -3,7 +3,9 @@
 #include "netlab/apps/tpal.hpp"
 
 #include <algorithm>
+#include <string_view>
 #include <tuple>
+#include <utility>
 
 #include "netlab/process/kp.hpp"
 
@@ -580,6 +582,23 @@ std::vector<VoiceEncoder> all_encoder_schemes() {
         if (e.name == "G.723.1 6.3K (silence)") e.bpl = 16.1;
         if (e.name == "GSM EFR") e.bpl = 10.0;
         if (e.name == "G.729 A (silence)") e.bpl = 19.0;
+        // Finding W68. `Equipment Impairment Factor (Ie)`, verbatim from the same flat copy: the
+        // fifteen rows that carry a number, each slot `00 00 00 00 | 00 00 00 00 | 00 00 00 0a`
+        // then a big-endian integer right after the attribute's name; every other row keeps the
+        // symbol `unknown` (-1). Until W68 every row here was -1.
+        // [from the reference: application_config.pr.m, flat copy: 19 at 164423 (`G.723.1 5.3K`),
+        //  15 at 165417 (`G.723.1 6.3K`), 15 at 165951 (`G.723.1 6.3K (silence)`), 20 at 166461
+        //  (`GSM FR`), 5 at 167441 (`GSM EFR`), 23 at 168411 (`GSM HR`), 50 at 169388
+        //  (`G.726 16K`), 25 at 170369 (`G.726 24K`), 7 at 171350 (`G.726 32K`), 2 at 172331
+        //  (`G.726 40K`), 20 at 173318 (`G.728 12.8K`), 7 at 174307 (`G.728 16K`), 10 at 175290
+        //  (`G.729 A`), 11 at 175817 (`G.729 A (silence)`), 10 at 176326 (`IS-641`).]
+        static constexpr std::pair<std::string_view, double> kIe[] = {
+            {"G.723.1 5.3K", 19}, {"G.723.1 6.3K", 15}, {"G.723.1 6.3K (silence)", 15}, {"GSM FR", 20},
+            {"GSM EFR", 5},       {"GSM HR", 23},       {"G.726 16K", 50},              {"G.726 24K", 25},
+            {"G.726 32K", 7},     {"G.726 40K", 2},     {"G.728 12.8K", 20},            {"G.728 16K", 7},
+            {"G.729 A", 10},      {"G.729 A (silence)", 11}, {"IS-641", 10}};
+        for (const auto& [n, ie] : kIe)
+            if (e.name == n) e.ie = ie;
         v.push_back(std::move(e));
     };
     auto pair = [&](const std::string& name, const std::string& codec, double frame, double look, double rate) {
@@ -589,8 +608,14 @@ std::vector<VoiceEncoder> all_encoder_schemes() {
     pair("G.711", "PCM", 0.010, 0, 64000);
     pair("G.711 App.I", "PCM", 0.010, 0, 64000);
     pair("G.729 A", "CS-ACELP", 0.010, 0.005, 8000);
-    pair("G.723.1 5.3K", "ACELP", 0.030, 0.0075, 5300);
-    pair("G.723.1 6.3K", "MP-MLQ", 0.030, 0.0075, 6300);
+    // Finding W68: the two G.723.1 rows' `Coding Rate` is the symbol `5.3 Kbps` / `6.3 Kbps`,
+    // whose values are 5333.3333 and 6333.3333 bit/s -- 160 and 190 bits a 30 ms frame -- not the
+    // 5300 and 6300 the labels read as. Until W68 a G.723.1 frame here was 159 or 189 bits.
+    // [from the reference: application_config.pr.m, the `Coding Rate` symbol map: `5.3 Kbps` =
+    //  40 b4 d5 55 53 26 17 c2 at 181602, `6.3 Kbps` = 40 b8 bd 55 53 26 17 c2 at 181634; each
+    //  G.723.1 row of the flat copy names the symbol (`5.3 Kbps` at 164303 for `G.723.1 5.3K`).]
+    pair("G.723.1 5.3K", "ACELP", 0.030, 0.0075, 5333.3333);
+    pair("G.723.1 6.3K", "MP-MLQ", 0.030, 0.0075, 6333.3333);
     pair("GSM FR", "RPE-LTP", 0.020, 0, 13000);
     pair("GSM EFR", "ACELP", 0.020, 0, 12200);
     pair("GSM HR", "VSELP", 0.020, 0, 8000);

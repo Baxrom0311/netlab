@@ -1,0 +1,21 @@
+# The builder guard's cases: case id, the reference's network and node models (and nlgen dumps,
+# *.attrs.txt), and an optional node map ours=reference;... for ntm_attr_check.py sweep.
+# $ROOT is the guard visit's copy of op_models (fetch_nets.sh, 2027-01-02); the node models are all
+# given, and a node whose `model` names one of them gets its values. PROVENANCE: ours (2027-01-02).
+aloha-bus-collisions	$ROOT/NLAL-aloha3.nt.m $ROOT/*.nd.m
+mm1-queue	$ROOT/NLMM1-queue.nt.m $ROOT/*.nd.m	src=srv
+ptp-link-throughput-delay	$ROOT/NLPTP-link1.nt.m $ROOT/*.nd.m
+eth-coax-bus-csmacd	$ROOT/NETLAB-ethcoax4.nt.m $ROOT/*.nd.m
+eth-coax-collisions	$ROOT/NLCOL-load2.nt.m $ROOT/*.nd.m
+eth-switched-lan	$ROOT/NLSW-lan4.nt.m $ROOT/*.nd.m
+udp-app-throughput	$ROOT/NLUDP-vconf.nt.m $ROOT/*.nd.m	Application Config=Applications;Profile Config=Profiles
+rip-convergence	$ROOT/NLRIP5.nt.m $ROOT/*.nd.m
+ospf-convergence	$ROOT/NLOSPF-conv4.nt.m $ROOT/*.nd.m
+ip-forward-chain	$ROOT/NLIP-chain3.nt.m $ROOT/*.nd.m
+tcp-transfer	$ROOT/NLTCP-xfer.nt.m $ROOT/*.nd.m
+stb-initial	~/opnet_std/std-full-2026-12-24/example_networks/STB-initial.nt.m ~/netlab-oracles/opnet/ema/refroot/validation-candidates/NLVCd4a.attrs.txt
+stb-new-root	~/opnet_std/std-full-2026-12-24/example_networks/STB-new_root.nt.m ~/netlab-oracles/opnet/ema/refroot/validation-candidates/NLVCd4b.attrs.txt
+stb-new-port-path-cost	~/opnet_std/std-full-2026-12-24/example_networks/STB-new_port_path_cost.nt.m ~/netlab-oracles/opnet/ema/refroot/validation-candidates/NLVCd4c.attrs.txt
+dist-outcome-visualizer	~/opnet_std/std-full-2026-12-24/example_networks/Visualize_Dist_Outcome-sample_outcomes.nt.m ~/netlab-oracles/opnet/ema/refroot/validation-candidates/NLVCd3.attrs.txt
+wlan-pcf-vs-dcf	~/opnet_std/std-full-2026-12-24/example_networks/WLAN-PCF_vs_DCF.nt.m ~/netlab-oracles/opnet/ema/refroot/validation-candidates/NLVCd5.attrs.txt
+wlan-11e-study	~/opnet_std/std-full-2026-12-24/example_networks/WLAN-11e_study.nt.m

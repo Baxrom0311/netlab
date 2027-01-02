@@ -178,14 +178,21 @@ One builder, `stb-ring`, for the three cases
 (`sim/modules/validate/src/case_stb_root_and_path_cost.cpp`): this product's own switch, hub, MAC and ON/OFF source, wired
 port for port as the three network models have it - sixteen-port switches and sixteen-port hubs,
 the stations' explicit addresses, `Priority` 30000 on the third switch and `Cost` 50 on port 2 of
-the fourth where the scenarios set them. Three things on our side are not read from the reference:
+the fourth where the scenarios set them, and the four port P0 addresses the scenarios configure.
+The first bullet below was the first of three things on our side not read from the reference until
+finding W70; the other two still are not:
 
-* **Which switch is the root in `initial`.** With every priority at 32768 the root is the bridge
-  with the lowest address, and the reference assigns the switches' addresses automatically. Ours
-  come from our automatic pool in the order the switches are made, and the builder makes the
-  fourth switch first, the one `initial` names `ROOT`. The reference's own assignment was not
-  established. It does not move a compared number as far as the comparison shows: the blocked
-  side, which is what the root decides, is the reference's in all three cases.
+* **Which switch is the root in `initial`** is now read from the reference, not assumed. With
+  every priority at 32768 the root is the bridge with the lowest address, and the scenarios
+  configure the address of port P0 on each switch: 0000.0000.0000 on the fourth switch (the one
+  `initial` names `ROOT`), 0.0.2 on the third, 0.0.a on SWITCH A and 0.0.29 on SWITCH B. The
+  reference's bridge takes its address from the lowest configured row, connected or not, so the
+  order is D < C < A < B. Ours sets the same four since finding W70 (2027-01-02). Until then ours
+  drew them from our automatic pool in the order the builder makes the switches, D < C < B < A:
+  the same root, with A and B the other way round. The fix moved nothing: Release GCC 15.2, 20
+  seeds a case, the three reports before and after were byte-identical (`sim/docs/reference-findings.md`,
+  W70). So the reference's own assignment, which this bullet used to call "not established",
+  is now both read and built.
 * **The link delays.** All sixteen links have `delay` `Distance Based`. The node positions are
   taken as metres and the propagation speed as c; neither the unit nor the speed was
   established. At these distances the term is under a quarter of a microsecond a link, against a

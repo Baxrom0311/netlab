@@ -8,6 +8,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -80,6 +81,37 @@ TEST_CASE("the Default application definitions table has the shipped 16 rows", "
     CHECK(web->http.max_connections == 4);
 }
 
+// Finding W68. The `Coding Rate` and `Equipment Impairment Factor (Ie)` columns of the shipped
+// table, every row, as application_config.pr.m's flat 30-row copy holds them (byte offsets in
+// all_encoder_schemes()). The builder guard found the G.723.1 rates in udp-app-throughput's
+// Application Config; the Ie column was found reading the same table beside it.
+TEST_CASE("W68: every encoder row's coding rate and Ie are the reference table's", "[config][w68]") {
+    struct Row {
+        std::string_view name;
+        double rate, ie;
+    };
+    static constexpr Row kRef[] = {
+        {"G.711", 64000, -1},         {"G.711 (silence)", 64000, -1},      {"G.711 App.I", 64000, -1},
+        {"G.711 App.I (silence)", 64000, -1}, {"G.723.1 5.3K", 5333.3333, 19}, {"G.723.1 5.3K (silence)", 5333.3333, -1},
+        {"G.723.1 6.3K", 6333.3333, 15}, {"G.723.1 6.3K (silence)", 6333.3333, 15}, {"GSM FR", 13000, 20},
+        {"GSM FR (silence)", 13000, -1}, {"GSM EFR", 12200, 5},            {"GSM EFR (silence)", 12200, -1},
+        {"GSM HR", 8000, 23},         {"GSM HR (silence)", 8000, -1},      {"G.726 16K", 16000, 50},
+        {"G.726 16K (silence)", 16000, -1}, {"G.726 24K", 24000, 25},      {"G.726 24K (silence)", 24000, -1},
+        {"G.726 32K", 32000, 7},      {"G.726 32K (silence)", 32000, -1},  {"G.726 40K", 40000, 2},
+        {"G.726 40K (silence)", 40000, -1}, {"G.728 12.8K", 12800, 20},    {"G.728 12.8K (silence)", 12800, -1},
+        {"G.728 16K", 16000, 7},      {"G.728 16K (silence)", 16000, -1},  {"G.729 A", 8000, 10},
+        {"G.729 A (silence)", 8000, 11}, {"IS-641", 7400, 10},             {"IS-641 (silence)", 7400, -1}};
+    const auto enc = all_encoder_schemes();
+    REQUIRE(enc.size() == std::size(kRef));
+    for (const Row& r : kRef) {
+        INFO(r.name);
+        const auto it = std::find_if(enc.begin(), enc.end(), [&](const VoiceEncoder& e) { return e.name == r.name; });
+        REQUIRE(it != enc.end());
+        CHECK(it->coding_rate == r.rate);
+        CHECK(it->ie == r.ie);
+    }
+}
+
 TEST_CASE("the shipped voice encoder table and MOS tables", "[config]") {
     const auto enc = all_encoder_schemes();
     auto find = [&](std::string_view n) -> const VoiceEncoder* {
@@ -111,7 +143,9 @@ TEST_CASE("the shipped voice encoder table and MOS tables", "[config]") {
     REQUIRE(g723);
     CHECK(g723->frame_size == 0.030);
     CHECK(g723->lookahead == 0.0075);
-    CHECK(g723->coding_rate == 5300);
+    // Rewritten with finding W68: this asserted 5300, which pinned the defect. The row's rate is
+    // the symbol `5.3 Kbps`, 5333.3333 bit/s (application_config.pr.m); see the W68 case below.
+    CHECK(g723->coding_rate == 5333.3333);
     const VoiceEncoder* gsm = find("GSM FR");
     REQUIRE(gsm);
     CHECK(gsm->frame_size == 0.020);

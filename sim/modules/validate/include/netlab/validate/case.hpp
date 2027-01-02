@@ -183,8 +183,17 @@ public:
     const ValidationCase* find(const std::string& id) const;
     const std::vector<ValidationCase>& all() const { return cases_; }  // sorted by id
 
+    // Every case `add` refused, in the order it was offered, with the rule it broke. A refused
+    // case is in no listing and no run, so without this record its author sees only "no case".
+    struct Refusal {
+        std::string id;      // as offered; may be empty or malformed, that can be the refusal
+        std::string reason;  // the message of the rule, which names the case and the statistic
+    };
+    const std::vector<Refusal>& refused() const { return refused_; }
+
 private:
     std::vector<ValidationCase> cases_;
+    std::vector<Refusal> refused_;
 };
 
 // The cases this project ships with (see sim/docs/validation.md for the table).

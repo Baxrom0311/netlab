@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -6,6 +7,7 @@
 #include "case_aloha_bus_collisions.hpp"
 #include "case_dist_outcome_visualizer.hpp"
 #include "case_eth_switched_lan.hpp"
+#include "case_rpg_self_similar.hpp"
 #include "case_stb_root_and_path_cost.hpp"
 #include "case_wlan_dcf.hpp"
 #include "case_wlan_pcf.hpp"
@@ -552,6 +554,7 @@ CaseCatalogue builtin_cases() {
     (void)cat.add(stb_initial());  // src/case_stb_root_and_path_cost.cpp
     (void)cat.add(stb_new_root());  // src/case_stb_root_and_path_cost.cpp
     (void)cat.add(stb_new_port_path_cost());  // src/case_stb_root_and_path_cost.cpp
+    (void)cat.add(rpg_self_similar_vs_exponential());  // src/case_rpg_self_similar.cpp
     (void)cat.add(wlan_dcf_two_station());  // src/case_wlan_dcf.cpp
     (void)cat.add(wlan_dcf_two_station_refmac());  // src/case_wlan_dcf.cpp
     (void)cat.add(wlan_pcf_vs_dcf());  // src/case_wlan_pcf.cpp
@@ -562,6 +565,12 @@ CaseCatalogue builtin_cases() {
     (void)cat.add(ip_forward_chain());
     (void)cat.add(tcp_transfer());
     (void)cat.add(rip_convergence_case());
+    // A case the catalogue refused is in no listing and no run. Say so here, once per process,
+    // with the rule it broke: a draft that vanished silently cost two build-queue waits on
+    // 2026-12-31. `netlab-validate list` prints the same lines.
+    for (const auto& r : cat.refused())
+        std::fprintf(stderr, "netlab-validate: case '%s' REFUSED by the catalogue: %s\n", r.id.c_str(),
+                     r.reason.c_str());
     return cat;
 }
 
