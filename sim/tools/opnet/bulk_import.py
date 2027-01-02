@@ -372,6 +372,9 @@ OWNED_ELSEWHERE = {
 # would not travel with it into sim/modules/refport/cmake/bulk_models.cmake.
 ZERO_INIT_FLAG = '-ftrivial-auto-var-init=zero'
 ZERO_INIT = {
+    # atm_spvx_conf is compiled by refport by hand since sim/atm-spvc (main 7d797a42), so the census no
+    # longer builds it as a candidate and det_sweep.py names it and leaves it out; kept for a re-measure
+    # of a tree without that port.
     'atm/atm_spvx_conf.pr.c':
         ':920 `char pvx_filename[128]`, written only by the read of "SPVX Configuration File" at :939, '
         'then strcmp (:942) and op_prg_gdf_read (:945)',

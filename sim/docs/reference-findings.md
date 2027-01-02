@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 112
+    open findings: 111
 
 ## Settled by a reading, and NOT a finding
 
@@ -16812,19 +16812,34 @@ should not spend it again.
 
 ### K221 — our `wlan_mac_interface` declares `Destination Address` -1, broadcast; the reference's `.pr.m` declares "Random", -2
 
-- **Module:** wireless (`sim/modules/wireless/src/builder.cpp:38`); found by the native-defaults scan
-- **Status:** open 2026-12-30, VERIFIED by reading both sides; not run
+- **Module:** wireless (`sim/modules/wireless/src/builder.cpp:44`); found by the native-defaults scan
+- **Status:** closed 2027-01-02 (branch `sim/wlan-random-dest`), VERIFIED by reading both sides
+  and by running ours; opened 2026-12-30
 - **Reference:** `wireless_lan/wlan_mac_interface.pr.m`, `Destination Address` defaults to the
   symbol "Random", -2 (`OMSC_AA_AUTO_ASSIGN`); `wlan_mac_interface.pr.c:131` reads it, and for
   each packet from above `:329-333` draws a destination from the address package
   (`oms_aa_dest_addr_get_core`) when it is -2, and uses the attribute's value otherwise.
-- **Ours:** `sim/modules/wireless/src/builder.cpp:38` declares -1, "broadcast", and `:56` falls
-  back to the same.
-- **What differs:** a WLAN station whose traffic destination is left at the default broadcasts
-  here and unicasts to a random station in the reference: no ACKs, no retransmissions, and a
-  different load. Cases that set a destination are not affected.
-- **Observable:** not measured; any scenario with an unconfigured `wlan_mac_interface`.
-- **Tests:** none.
+- **Ours:** until 2027-01-02 `sim/modules/wireless/src/builder.cpp` declared -1, "broadcast", and
+  sent every packet to the attribute's value. Now `sim/modules/wireless/src/builder.cpp:44` declares -2
+  with the symbol "Random", and `WlanMacInterface::packet_destination`
+  (`sim/modules/wireless/src/builder.cpp:98`) draws each packet's destination with
+  `draw_random_destination` (`sim/modules/wireless/src/builder.cpp:123`, the package's loop) from the network's MAC Addresses
+  table, which the native WLAN MACs join by the network initialisation
+  `register_wlan_mac_addresses` (`sim/modules/wireless/src/builder.cpp:142`) and in which a MAC in a bridge's node is an invalid
+  destination. `WlanBuilder` still sets -1 unless told otherwise
+  (`sim/modules/wireless/include/netlab/wireless/builder.hpp:118`, `StationOptions::
+  traffic_destination`): the builder's default, kept for the cases pinned on it
+  (`sim/docs/wireless.md` 7.0).
+- **What differs:** (until 2027-01-02) a WLAN station whose traffic destination was left at the
+  model's default broadcast here and unicast to a random station in the reference: no ACKs, no
+  retransmissions, and a different load. Now nothing, for a `wlan_mac_interface` made without the
+  builder; a builder-made one still broadcasts unless the case sets -2, on purpose.
+- **Observable:** measured 2027-01-02: three stations at Random each take the others' packets and
+  drop none for want of an answer (`netlab_wireless_tests "[k221]"`); beside an Ethernet pair in
+  another partition they also draw its two addresses, and the result is the same at 1 and 2
+  partitions and 1, 2 and 4 threads (`netlab_device_coverage_tests "[k221]"`).
+- **Tests:** `netlab_wireless_tests "[k221]"` (`sim/modules/wireless/tests/test_random_destination.cpp`),
+  `netlab_device_coverage_tests "[k221]"` (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`).
 
 ### K222 — our `mpls_config` declares `LSP Specification File` "None", the reference's `.pr.m` "Not Used"
 
@@ -16945,6 +16960,29 @@ should not spend it again.
 - **Fix, not made here:** once the "MAC Addresses" table is frozen before the run (the pool's
   move), make it the one authority, with the reference MACs' package answered from it.
 - **Tests:** none.
+
+### K228 — the address package's random draw ends the run when its 1024th try succeeds
+
+- **Module:** wireless (`sim/modules/wireless/src/builder.cpp`, `draw_random_destination`);
+  found while porting the draw for finding K221
+- **Status:** closed 2027-01-02, VERIFIED by reading the reference and by running ours: ours keeps
+  the reference's behaviour, recorded so that nobody "fixes" it into a disagreement
+- **Reference:** `utilities/oms/oms_auto_addr_support.ex.c:733-785`, `oms_aa_dest_addr_get_core`:
+  the loop draws `index = (int) (array_size * op_dist_uniform (1.0))` while the pick is an invalid
+  destination or the source and `num_tries < 1024` (`:766-773`), and then ends the simulation when
+  `num_tries == 1024` (`:777-782`), whether or not the 1024th pick was a valid one; the pick is
+  returned all the same (`:785`).
+- **Ours:** `sim/modules/wireless/src/builder.cpp`, `draw_random_destination`, reports
+  `exhausted` by the same test after the same loop, and `WlanMacInterface::packet_destination`
+  ends the run on it in the package's words.
+- **What differs:** nothing. A station whose 1024th draw finds a destination ends the run in both,
+  where a reading of the message ("No random destination can be chosen after 1024 trials") would
+  expect it to go on.
+- **Observable:** only with a table in which valid destinations are rare enough that 1023 draws
+  miss them; with one valid destination among n entries that is (1 - 1/n)^1023, about 3e-5 for
+  n = 100.
+- **Tests:** `netlab_wireless_tests "[k228]"` (`sim/modules/wireless/tests/test_random_destination.cpp`):
+  1023 misses then a hit ends the run, 1022 misses then a hit does not.
 
 ### K164 — rip_ng's census row depends on an uninitialised stack buffer: its start time is read from a local no attribute wrote
 

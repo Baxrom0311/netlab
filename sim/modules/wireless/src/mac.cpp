@@ -189,6 +189,7 @@ void WlanMac::init_enter() {
     self_ = op_id_self().value_or(process::kInvalidObjId);
     node_ = module().node();
     read_attributes();
+    if (!register_and_check_address()) return;
     register_statistics();
     reset_cw();
     // The reference starts this clock two DIFS in the PAST rather than at the current time
@@ -202,6 +203,43 @@ void WlanMac::init_enter() {
     // `now` is therefore exactly equivalent, and it is left here so that the clock never holds a
     // time this run has not reached.
     rcv_idle_time_ = module().now();
+}
+
+bool WlanMac::register_and_check_address() {
+    // wlan_mac.pr.c:7316 and :7366-7380 (the station's record; an access point's at :7347-7361
+    // carries the same three): "protocol" "mac" and "address", and the module, by which the
+    // reference's interface finds its MAC (wlan_mac_interface.pr.c:407-431). Only these three:
+    // the reference's "mac_type" "wireless_lan" would make the reference's WLAN models
+    // (wlan_mac.pr.c:8429-8437) count this MAC as one of theirs.
+    (void)op_pro_registry_register("mac");
+    (void)op_pro_registry_attr_set(self(), "protocol", process::AttrValue{std::string("mac")});
+    (void)op_pro_registry_attr_set(self(), "module objid", process::AttrValue{std::int64_t{self_}});
+    (void)op_pro_registry_attr_set(self(), "address", process::AttrValue{my_address_});
+
+    // The address the network initialisation entered for this MAC (register_wlan_mac_addresses,
+    // builder.cpp). Another MAC's entry at this address is the package's "Multiply assigned
+    // explicit MAC address" (utilities/oms/oms_auto_addr_support.ex.c:326-335, ADAPTED FROM THE
+    // REFERENCE, the message verbatim with the node's name filled in); no entry is a MAC whose
+    // INIT runs after the table was frozen, a node disabled from the start and enabled during the
+    // run (finding K154), which the package refuses as asked for after resolution (:139-146, as
+    // ethernet/src/mac.cpp does).
+    auto table = process::oms::oms_aa_mac_address_table();
+    if (!table || !(*table)->frozen()) return true;
+    const auto entry = (*table)->find(my_address_);
+    if (entry && entry->module == self_) return true;
+    if (entry) {
+        std::string other = "unknown";
+        if (auto node = op_topo_parent(entry->module))
+            if (auto name = op_ima_obj_attr_get_str(*node, "name")) other = *name;
+        (void)op_sim_end("Error: Multiply assigned explicit MAC address :", " " + std::to_string(my_address_) + "\n",
+                         "Previously assigned for a MAC in the node: " + other + ".", "");
+        return false;
+    }
+    (void)op_sim_end("Error reported by the OMS Auto-Addressing Support (oms_aa) package: Incorrect function call sequence",
+                     "for the address category \"MAC Addresses\". Calling oms_aa_address_handle_get() is not allowed",
+                     "when oms_aa_address_resolve() was already called at least once for the same address category.",
+                     "See the comments in the external source model oms_auto_addr_support for usage details of the package.");
+    return false;
 }
 
 void WlanMac::read_attributes() {

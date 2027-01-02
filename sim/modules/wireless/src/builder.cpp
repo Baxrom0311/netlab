@@ -1,8 +1,11 @@
 #include "netlab/wireless/builder.hpp"
 
 #include <cmath>
+#include <set>
 #include <utility>
+#include <variant>
 
+#include "netlab/process/kp.hpp"
 #include "netlab/process/models.hpp"
 #include "netlab/wireless/frames.hpp"
 
@@ -35,8 +38,13 @@ const FsmDef& WlanMacInterface::table() {
             {"IDLE", "IDLE", "", "", "tr_idle"},
         };
         d.attributes = {
-            {"Destination Address", AttrValue{std::int64_t{kBroadcastAddr}}, "",
-             "MAC address the higher layer's traffic goes to; -1 = broadcast", {}},
+            // Finding K221: "Random", -2, as the reference's .pr.m declares it
+            // (wireless_lan/wlan_mac_interface.pr.m). WlanBuilder still sets broadcast unless told
+            // otherwise (StationOptions::traffic_destination, sim/docs/wireless.md).
+            {"Destination Address", AttrValue{std::int64_t{kUnsetAddr}}, "",
+             "MAC address the higher layer's traffic goes to; -2 = Random (drawn from the MAC "
+             "Addresses table for every packet), -1 = broadcast",
+             {{"Random", -2.0}}},
             {"Protocol Type", AttrValue{std::int64_t{-1}}, "", "", {}},
             {"Type of Service", AttrValue{std::int64_t{0}}, "", "", {}},
         };
@@ -53,7 +61,7 @@ void WlanMacInterface::bind(Binder& b) {
 
 void WlanMacInterface::init_enter() {
     self_ = op_id_self().value_or(process::kInvalidObjId);
-    std::int64_t v = kBroadcastAddr;
+    std::int64_t v = kUnsetAddr;
     if (op_ima_obj_attr_get(self_, "Destination Address", v)) dest_ = v;
     std::int64_t p = -1;
     if (op_ima_obj_attr_get(self_, "Protocol Type", p)) protocol_ = static_cast<std::int32_t>(p);
@@ -69,7 +77,7 @@ void WlanMacInterface::idle_exit() {
     if (strm == 0) {
         // Downwards: stamp the request and hand it to the MAC on output stream 1.
         if (auto ici = op_ici_create(ici_name::kWlanMacRequest)) {
-            (void)op_ici_attr_set_int64(*ici, "dest_addr", dest_);
+            (void)op_ici_attr_set_int64(*ici, "dest_addr", packet_destination());
             (void)op_ici_attr_set_int32(*ici, "protocol_type", protocol_);
             (void)op_ici_attr_set_int32(*ici, "type_of_service", tos_);
             (void)op_ici_install(std::move(*ici));
@@ -82,6 +90,75 @@ void WlanMacInterface::idle_exit() {
     }
 }
 
+// The reference's "appl layer arrival" state (wireless_lan/wlan_mac_interface.pr.c:329-346): a
+// destination drawn for every packet when the attribute is Random, the attribute's value
+// otherwise. The source address the draw refuses is the reference's `mac_address`, which its
+// interface reads from its MAC's process record (:407-431); here it is the MAC Addresses table's
+// entry for the MAC of this node, which holds the same address and is frozen before the run.
+std::int64_t WlanMacInterface::packet_destination() {
+    if (dest_ != kUnsetAddr) return dest_;
+    auto table = process::oms::oms_aa_mac_address_table();
+    if (!table || !(*table)->frozen()) return kAaUninitAddr;
+    const auto& entries = (*table)->entries();
+    if (!mac_address_) {
+        const ObjId node = op_topo_parent(self_).value_or(process::kInvalidObjId);
+        std::int64_t mine = kAaUninitAddr;
+        for (const auto& e : entries)
+            if (op_topo_parent(e.module).value_or(process::kInvalidObjId) == node) mine = e.address;
+        mac_address_ = mine;
+    }
+    const RandomDestination d =
+        draw_random_destination(entries, *mac_address_, [] { return op_dist_uniform(1.0).value_or(0.0); });
+    if (d.exhausted)
+        (void)op_sim_end("Error in oms_auto_addr_support package:",
+                         "No random destination can be chosen after 1024 trials.",
+                         "Possibly there is no valid destination to choose.");
+    return d.address;
+}
+
+// ADAPTED FROM THE REFERENCE: utilities/oms/oms_auto_addr_support.ex.c:733-785
+// (oms_aa_dest_addr_get_core), the loop and its limit as they stand; the pool is the MAC
+// Addresses table in address order, the order the refport shim gives the reference's descriptor
+// (refport/src/ref_ip_support.cpp, native_mac_address_pool).
+RandomDestination draw_random_destination(const std::vector<process::MacAddressTable::Entry>& entries,
+                                          std::int64_t source, const std::function<double()>& uniform) {
+    RandomDestination d;
+    if (entries.empty()) return d;  // no handle or no array: OMSC_AA_UNINIT_ADDR
+    const double count = static_cast<double>(entries.size());
+    std::size_t index = 0;
+    do {
+        index = static_cast<std::size_t>(static_cast<int>(count * uniform()));
+        ++d.tries;
+    } while ((!entries[index].valid_destination || entries[index].address == source) && d.tries < kAaMaxDrawTries);
+    d.exhausted = d.tries == kAaMaxDrawTries;
+    d.address = entries[index].address;
+    return d;
+}
+
+std::int64_t native_wlan_mac_address(std::int64_t configured, ObjId mac) {
+    return configured == kUnsetAddr ? static_cast<std::int64_t>(mac) : configured;
+}
+
+process::KpStatus register_wlan_mac_addresses(process::Network& net) {
+    auto& table = net.mac_addresses();
+    std::set<ObjId> bridge_nodes;
+    for (const auto& o : net.modules())
+        if (o->attrs().process_model == "bridge_dispatch_v2") bridge_nodes.insert(o->node());
+    for (const auto& m : net.modules()) {
+        if (m->attrs().process_model != "wlan_mac") continue;
+        // A MAC that never runs takes no address during the run either (finding K154); one that
+        // is enabled later runs its INIT then and ends the run (WlanMac::register_and_check_address).
+        if (m->disabled() || !net.condition_at(m->node(), net.sim().now())) continue;
+        std::int64_t configured = kUnsetAddr;
+        if (auto v = net.attr(m->objid(), attr::kAddress))
+            if (const auto* i = std::get_if<std::int64_t>(&*v)) configured = *i;
+        const bool bridge = bridge_nodes.contains(m->node());
+        // Refused when the address is taken (the MAC ends the run at its INIT) or negative.
+        (void)table.add({native_wlan_mac_address(configured, m->objid()), m->objid(), !bridge});
+    }
+    return {};
+}
+
 // ---- registration ----------------------------------------------------------------------------
 
 void register_models(process::Network& net) {
@@ -89,6 +166,9 @@ void register_models(process::Network& net) {
     register_radio_models(net.models());
     register_mac_model(net.models());
     (void)net.models().add<WlanMacInterface>("wlan_mac_interface");
+    // The native WLAN MACs in the MAC Addresses table, before the run (finding K221). Once per
+    // network: a second registration is refused by name.
+    (void)net.models().add_network_init("wireless: the MAC Addresses table", &register_wlan_mac_addresses);
     process::models::register_std_models(net.models());
 }
 
