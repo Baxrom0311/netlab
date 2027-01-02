@@ -197,6 +197,9 @@ int cmd_list(const CaseCatalogue& cat) {
         std::printf("%-28s %-8s %-6zu %-9s %s\n", c.id.c_str(), std::string(to_string(c.state)).c_str(),
                     c.stats.size(), refs.c_str(), c.title.c_str());
     }
+    // Refused cases are listed too, with the rule each broke; they can be neither shown nor run.
+    for (const auto& r : cat.refused())
+        std::printf("%-28s %-8s %-6s %-9s %s\n", r.id.c_str(), "REFUSED", "-", "-", r.reason.c_str());
     return 0;
 }
 
@@ -1083,6 +1086,34 @@ int cmd_inspect_rtable(const std::vector<std::string>& args) {
 extern "C" const char* __lsan_default_suppressions();
 extern "C" const char* __lsan_default_suppressions() {
     return "leak:dist_source_sv_init\n"
+           // The Raw Packet Generator of rpg-self-similar-vs-exponential. Finding K50 (b): what a
+           // finished network's reference code allocated is never given back, and these three
+           // models have "No Termination Block" (refport/ref/src/rpg_dispatcher.pr.c:671,
+           // rpg_mgr.pr.c:1623, rpg_onoff_source.pr.c:449). Each line is anchored on one
+           // reference C function and on nothing of ours. MEASURED 2027-01-02, GCC 15.2 Debug
+           // ASan/UBSan, `run-stats rpg-self-similar-vs-exponential --seed 1415` under
+           // LSAN_OPTIONS=print_suppressions=1, LSan's own "Suppressions used" table:
+           //   ^rpg_dispatcher$                        6 allocations,  208 bytes
+           //       (op_prg_list_create :529, oms_pr_process_discover's rows :571, and the
+           //        dispatch record of rpg_dispatcher_sv_init :168, which it calls at :365)
+           //   ^rpg_mgr$                               2 allocations,  336 bytes
+           //       (RpgT_Process_State, op_prg_mem_alloc at rpg_mgr.pr.c:1340)
+           //   ^rpg_destination_records_array_build$   6 allocations,   80 bytes
+           //       (the destination table, its array and records, rpg_mgr.pr.c:776, :778, :785)
+           //   ^rpg_onoff_source$                     24 allocations, 3636 bytes
+           //       (op_ici_create ("mac_request") :300, four ICIs with their records and
+           //        fields, and RpgT_Sent_Stathandles, op_prg_mem_alloc :306)
+           // 38 allocations and 4260 bytes, and nothing left. With the four lines out the same
+           // run reports 6744 bytes in 56 allocations in 19 stacks (at a194cbae). The other
+           // 2484 bytes in 18 allocations are six INDIRECT stacks with no reference frame: the
+           // one `mac_request` ICI format that ethernet::register_formats built, which the
+           // registry releases with the network and which only the four leaked ICIs of :300
+           // still hold. No line names them; LSan drops them itself once their holders are
+           // suppressed, which is the evidence that nothing of ours leaks on its own.
+           "leak:^rpg_dispatcher$\n"
+           "leak:^rpg_mgr$\n"
+           "leak:^rpg_destination_records_array_build$\n"
+           "leak:^rpg_onoff_source$\n"
            "leak:wlan_mac_sv_init\n"
            "leak:wlan_mac_higher_layer_intf_sv_init\n"
            "leak:ref/src/wlan_mac.pr.c\n"

@@ -13,6 +13,7 @@ add_library(netlab_validate
   src/case_eth_coax_collisions.cpp
   src/case_eth_switched_lan.cpp
   src/case_stb_root_and_path_cost.cpp
+  src/case_rpg_self_similar.cpp
   src/case_wlan_dcf.cpp
   src/case_wlan_pcf.cpp
   src/case_wlan_11e.cpp
@@ -676,6 +677,39 @@ add_test(NAME netlab_validate_case_stb_new_port_path_cost
 set_tests_properties(netlab_validate_case_stb_new_port_path_cost PROPERTIES
   PASS_REGULAR_EXPRESSION "summary: (21 pass, 0 fail, 0|20 pass, 0 fail, 1|19 pass, 0 fail, 2|18 pass, 0 fail, 3|17 pass, 0 fail, 4) inconclusive, 0 without reference, 0 error"
   TIMEOUT 1800)
+
+# rpg-self-similar-vs-exponential: the reference's own RPG_Traf_Gen/self_similar_vs_exponential,
+# two stations with the reference's Raw Packet Generator (self-similar, Hurst 0.8) and two with an
+# exponential source, across one switch and two hubs, on the device library's node models
+# (sim/validation/cases/rpg-self-similar-vs-exponential.md). Eighty seeds of 100 s a side, the
+# first twenty declared 2026-12-25 and sixty more 2027-01-01, each before its capture; bands by
+# the declared rule from both sides' spread.
+#
+# What the comparison must read: no fail, no error, and AT MOST FOUR of the 17 inconclusive.
+# MEASURED 2027-01-01 at c6bdc53f, GCC 15.2 Release: the eighty declared seeds read 17 pass; three
+# further draws of our side, eighty seeds each (pi blocks 81-160, 161-240, 241-320), read 13 pass
+# with 4 inconclusive, 17 pass, and 16 pass with 1 inconclusive, every inconclusive a delay or
+# the queue of the self-similar pair (self_similar_1's RPG.Delay, queue size and queuing delay,
+# self_similar_2's RPG.Delay). The four is that observed maximum over four draws and not a rule
+# declared before the capture. A fail, an error or a fifth inconclusive is outside everything
+# measured and fails the gate. The line matched carries the count and not the names: an
+# inconclusive statistic of the exponential pair would pass here and is a change to be read.
+#
+# A LONG gate, label `long`, and named so that `-E "collisions|validate_suite"` leaves it out. Run
+# it from a Release tree with the other long gates (`ninja netlab-gates && ctest -L long`):
+# MEASURED there, `netlab-validate run` alone in an nl-heavy slot, 206 s (70d91427), 733 s
+# (c6bdc53f) and 1324 s (a5367182), by the machine's load, for the eighty runs. A Debug build with ASan and UBSan took
+# 3299 s for twenty runs (63822c86), so eighty there are hours, which is what the timeout allows
+# a Release run many times over and a Debug run not at all. It is required before merging
+# anything that touches ethernet, refport's rpg_* models or the device library's Ethernet documents.
+add_test(NAME netlab_validate_suite_long_rpg_self_similar_vs_exponential
+  COMMAND netlab-validate run rpg-self-similar-vs-exponential
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/rpg-self-similar-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/rpg-self-similar-report.json")
+set_tests_properties(netlab_validate_suite_long_rpg_self_similar_vs_exponential PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: (17 pass, 0 fail, 0|16 pass, 0 fail, 1|15 pass, 0 fail, 2|14 pass, 0 fail, 3|13 pass, 0 fail, 4) inconclusive, 0 without reference, 0 error"
+  LABELS long TIMEOUT 7200)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to
 # be the measured one, because the next person adding a case needs to know how much of it is left.

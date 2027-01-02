@@ -225,6 +225,10 @@ bool Rect::contains(Point p) const {
     return p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1;
 }
 
+NameLookupCount name_lookup_count() {
+    return NameLookupCount{detail::g_name_counters.lookups, detail::g_name_counters.comparisons};
+}
+
 double distance_to_segment(Point p, Point a, Point b) {
     const double dx = b.x - a.x;
     const double dy = b.y - a.y;
