@@ -1,6 +1,7 @@
 #include "netlab/validate/runner.hpp"
 
 #include "case_eth_switched_lan.hpp"
+#include "case_rpg_self_similar.hpp"
 #include "case_stb_root_and_path_cost.hpp"
 #include "case_wlan_dcf.hpp"
 #include "case_wlan_pcf.hpp"
@@ -503,6 +504,7 @@ RunnerRegistry builtin_runners() {
     r.add("eth-coax-collisions", run_eth_coax_collisions);  // src/case_eth_coax_collisions.cpp
     r.add("eth-switched-lan", run_eth_switched_lan);  // src/case_eth_switched_lan.cpp
     r.add("stb-ring", run_stb_ring);  // src/case_stb_root_and_path_cost.cpp
+    r.add("rpg-self-similar", run_rpg_self_similar);  // src/case_rpg_self_similar.cpp
     r.add("wlan-dcf-two-station", run_wlan_dcf_two_station);  // src/case_wlan_dcf.cpp
     r.add("wlan-dcf-two-station-refmac", run_wlan_dcf_two_station_refmac);  // src/case_wlan_dcf.cpp
     r.add("wlan-pcf-vs-dcf", run_wlan_pcf_vs_dcf);  // src/case_wlan_pcf.cpp

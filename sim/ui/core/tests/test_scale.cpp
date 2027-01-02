@@ -1,7 +1,9 @@
 // Measurement, not assertion: what this layer costs on a model of ordinary size.
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -178,55 +180,86 @@ TEST_CASE("scale: an ordinary project", "[scale]") {
 }
 
 TEST_CASE("the cost of a click does not grow with the square of the project") {
-    // A REGRESSION TEST, not a benchmark, which is why it compares two sizes instead of asking
-    // for a number of milliseconds: this machine is shared with other builds and an absolute
-    // budget would fail for reasons that have nothing to do with this code. Doubling the project
-    // must roughly double the work. Resolving both ends of every link with a linear search made
-    // it quadruple it, and that was 35 ms for one hit test on 2000 nodes and 4000 links.
+    // A REGRESSION TEST, not a benchmark: doubling the project must roughly double the work.
+    // Resolving both ends of every link with a linear search made it quadruple it, and that was
+    // 35 ms for one hit test on 2000 nodes and 4000 links; checking each selected object with one
+    // was 27 ms for a prune of 6000 (sim/docs/ui-core.md 9.1).
     //
-    // Each size is measured as the MINIMUM over several rounds, which is the part of a timing
-    // another process on the machine cannot inflate, and the two sizes are measured ALTERNATELY
-    // within each round, so that a machine that gets busier halfway through makes both of them
-    // slower rather than only the second.
+    // The work is COUNTED, not timed: `name_lookup_count()` is every lookup by name the library
+    // makes and every name comparison in them, the same for the same model on every run. This test
+    // timed the two sizes until 2027-01-02 and asked for a ratio under 3; at load 13-45 a Debug run
+    // measured 3.12 (77.08 ms against 24.71 ms) with nothing changed. The times are still printed.
     const model::Model small = big_model(1000, 2000);
     const model::Model large = big_model(2000, 4000);
     Selection small_sel, large_sel;
     for (const auto& r : objects_of_scope(small, "")) small_sel.add(r);
     for (const auto& r : objects_of_scope(large, "")) large_sel.add(r);
+    REQUIRE(small_sel.size() == 3000);
+    REQUIRE(large_sel.size() == 6000);
 
-    auto time_ms = [](const auto& work) {
-        const auto t0 = Clock::now();
-        for (int i = 0; i < 5; ++i) work(i);
-        return ms_since(t0) / 5.0;
+    auto counted = [](const auto& work) {
+        const NameLookupCount c0 = name_lookup_count();
+        work();
+        const NameLookupCount c1 = name_lookup_count();
+        return NameLookupCount{c1.lookups - c0.lookups, c1.comparisons - c0.comparisons};
     };
-    auto hit = [&time_ms](const model::Model& m) {
-        return time_ms([&m](int i) {
-            (void)hit_test(m, "", Point{static_cast<double>(i) * 30.0, 30.0});
-        });
+    auto hit = [](const model::Model& m) {
+        (void)hit_test(m, "", Point{30.0, 30.0});
     };
     // The pruning the document does after every single edit, with the whole sheet selected -
     // which is what a drag of a selection looks like from here.
-    auto prune = [&time_ms](const model::Model& m, const Selection& sel) {
-        return time_ms([&m, &sel](int) {
-            Selection copy = sel;
-            (void)copy.prune(m);
-        });
+    auto prune = [](const model::Model& m, const Selection& sel) {
+        Selection copy = sel;
+        REQUIRE(copy.prune(m) == 0);
     };
 
-    double small_hit = 1e300, large_hit = 1e300, small_prune = 1e300, large_prune = 1e300;
+    const NameLookupCount small_hit = counted([&] { hit(small); });
+    const NameLookupCount large_hit = counted([&] { hit(large); });
+    const NameLookupCount small_prune = counted([&] { prune(small, small_sel); });
+    const NameLookupCount large_prune = counted([&] { prune(large, large_sel); });
+    const auto ratio = [](const NameLookupCount& large_count, const NameLookupCount& small_count) {
+        return static_cast<double>(large_count.comparisons) / static_cast<double>(small_count.comparisons);
+    };
+    const auto show = [&ratio](const char* what, const NameLookupCount& a, const NameLookupCount& b) {
+        std::printf("%s %llu lookups, %llu name comparisons at 1000/2000; %llu, %llu at 2000/4000; "
+                    "comparisons ratio %.3f\n",
+                    what, static_cast<unsigned long long>(a.lookups),
+                    static_cast<unsigned long long>(a.comparisons),
+                    static_cast<unsigned long long>(b.lookups),
+                    static_cast<unsigned long long>(b.comparisons), ratio(b, a));
+    };
+    show("hit_test:", small_hit, large_hit);
+    show("prune:   ", small_prune, large_prune);
+
+    // The count has to SEE the work, or the ratio below says nothing: a hit test resolves both
+    // ends of every link by name, and a prune looks every selected object up. A query that stops
+    // going through the counted lookups fails here rather than passing on what it left uncounted.
+    CHECK(small_hit.lookups >= 2 * small.links.size());
+    CHECK(small_prune.lookups >= small_sel.size());
+    CHECK(large_hit.lookups >= 2 * large.links.size());
+    CHECK(large_prune.lookups >= large_sel.size());
+    // One pass plus a binary search is 2 and a little (n log n); a linear search per object is 4.
+    CHECK(ratio(large_hit, small_hit) < 3.0);
+    CHECK(ratio(large_prune, small_prune) < 3.0);
+    // The same model, the same count: nothing in it depends on the run.
+    CHECK(counted([&] { hit(large); }).comparisons == large_hit.comparisons);
+    CHECK(counted([&] { prune(large, large_sel); }).comparisons == large_prune.comparisons);
+
+    // Printed for whoever reads the log, never asserted on: minimum of three rounds of five calls.
+    auto time_ms = [](const auto& work) {
+        const auto t0 = Clock::now();
+        for (int i = 0; i < 5; ++i) work();
+        return ms_since(t0) / 5.0;
+    };
+    double t[4] = {1e300, 1e300, 1e300, 1e300};
     for (int round = 0; round < 3; ++round) {
-        small_hit = std::min(small_hit, hit(small));
-        large_hit = std::min(large_hit, hit(large));
-        small_prune = std::min(small_prune, prune(small, small_sel));
-        large_prune = std::min(large_prune, prune(large, large_sel));
+        t[0] = std::min(t[0], time_ms([&] { hit(small); }));
+        t[1] = std::min(t[1], time_ms([&] { hit(large); }));
+        t[2] = std::min(t[2], time_ms([&] { prune(small, small_sel); }));
+        t[3] = std::min(t[3], time_ms([&] { prune(large, large_sel); }));
     }
-    std::printf("hit_test: %.3f ms at 1000/2000, %.3f ms at 2000/4000, ratio %.2f\n", small_hit,
-                large_hit, large_hit / small_hit);
-    std::printf("prune:    %.3f ms at 1000/2000, %.3f ms at 2000/4000, ratio %.2f\n", small_prune,
-                large_prune, large_prune / small_prune);
-    // Linear is 2, quadratic is 4. Before the index these were 3.6 and 4.1.
-    CHECK(large_hit < small_hit * 3.0);
-    CHECK(large_prune < small_prune * 3.0);
+    std::printf("timed, not asserted: hit_test %.3f / %.3f ms, prune %.3f / %.3f ms\n", t[0], t[1],
+                t[2], t[3]);
 }
 
 TEST_CASE("scale: what a thousand edits cost in memory", "[scale]") {
