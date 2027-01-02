@@ -304,7 +304,9 @@ TEST_CASE("a confined model runs partitioned and a run given fewer partitions th
 TEST_CASE("two models that share an object run partitioned in one partition, and the note names the object") {
     // Until 2027-01-01 the partitioner dealt dA and jB apart at --partitions 4, and refport refused
     // the run before it began (src/ref_shared_state.cpp). refport now registers the shared object
-    // as a constraint, so the two share a partition and the note names the object.
+    // as a constraint, so the two share a partition and the note names the object. The count is
+    // ref_shared_state.inc's: 30 since sim/atm-spvc added ams_atm_call_control, ams_basetraf and
+    // oms_basetraf_src to the object's models (27 before).
     TempDir tmp("e2e_shared_object");
     const auto model_path = (tmp / "shared.nlm").string();
     {
@@ -319,7 +321,7 @@ TEST_CASE("two models that share an object run partitioned in one partition, and
     CAPTURE(four.out, four.err);
     CHECK(four.code == 0);
     CHECK(four.err.find("netlab: note: --partitions 4 gives 3 partitions (4 without confinement): "
-                        "oms_dist_support.ex.c:known_dist_handle_mapping is one C object shared by 27 models, so dA "
+                        "oms_dist_support.ex.c:known_dist_handle_mapping is one C object shared by 30 models, so dA "
                         "and jB share one partition\n") != std::string::npos);
     CHECK(four.err.find("netlab: note:") == four.err.rfind("netlab: note:"));
 }

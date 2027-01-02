@@ -1775,3 +1775,68 @@ What it took, in the order the run met it:
 The same three devices are the validation case `atm-uni-svc-call`, run for 10 s with sixteen
 compared numbers. Its notes, and the reference capture against which all sixteen pass, are
 `sim/validation/cases/atm-uni-svc-call.md`.
+
+## 20. SPVCs: the configuration node and the background traffic in `refport` (2027-01-02)
+
+`oms_atm_spvx_conf` (the `ATM_SPVx_Config` node's root, the reference's own `op_mko` output, manifest
+row of the same name), `atm_spvx_conf` (its parser), and `ams_basetraf` and `oms_basetraf_src`
+(the pair call control spawns in a node with a demand, `ams_atm_call_control.pr.c:2625-2646`) are
+compiled verbatim and registered in `sim/modules/refport/src/refport_atm_devices.cpp`: 1, 10, 6
+and 4 states. `sim/tools/opnet/prm_attrs.py` reads the four `.pr.m`s. The node's module declares
+the compound attributes the parser reads (`SPVX Demand Sequencing`, `SPVX Start Time Jitter`,
+`ATM VC Reports`, `Traffic Characteristics`, `Preferred DTL Configuration`) from the `.pr.m`'s
+defaults at the start of a run when the module does not carry them. The other three declare none.
+
+**Both configuration files read as `NOT_USED` (finding K166).** The parser reads `SPVX
+Configuration File` and `PVX Configuration File` into 128-byte stack buffers
+(`atm_spvx_conf.pr.c:944`, `:3250` in our copy) and compares each with `NOT_USED`. If the
+attribute is absent, `op_ima_obj_attr_get` does not write the buffer and the comparison reads
+whatever the stack held. `sim/tools/opnet/bulk_import.tsv` measured the parser run alone ending
+on "Invalid SPVX configuration file". The node's `.pr.m` declares both files as `NOT_USED`, and
+the declaration reaches every module running `oms_atm_spvx_conf`, so the read always writes the
+buffer. The C is not changed. When call control creates the parser itself (below), it gives the
+parser argument memory, and the parser then reads neither file. `netlab_refport_tests
+"[K166]"` pins the declaration.
+
+**Who reads the sequencing mode, and when.** `atm_spvx_conf`'s Init state runs at the node's
+begsim, through `oms_atm_spvx_conf`'s invocation. With no argument memory, which is the node's
+case, it reads `SPVX Demand Sequencing`'s `Mode` and stores it with
+`ams_atm_spvx_setup_mode_set` (`atm_spvx_conf.pr.c:5913-5933`). Each switch's call control reads
+it once, in `spawn_basetraf` (`ams_atm_call_control.pr.c:2645`). It reaches that state only after
+neighbour notification, which its begsim starts and does not finish. So every begsim, the config
+node's included, runs before any call control reads the mode, whatever the begsim order among
+nodes (finding K72). With no `ATM_SPVx_Config` in the network, the first call control to reach
+`spawn_basetraf` creates `atm_spvx_conf` itself, with argument memory
+(`ams_cc_spvx_conf_spawn`, `:1413-1445`; it checks with `oms_pr_process_discover` that no
+`oms_atm_spvx_conf` is registered). The parser then skips the mode, and every call control reads
+the default 0 (`ams_atm_global_support.ex.c:44`). `netlab_refport_tests "[spvc_order]"` builds
+three `atm4_crossconn_adv` in a line, with two SPVCs between the ends, and reads every call
+control's `spvx_setup_mode` at 0.5 s in four variants: Mode 1 with the node created last (1),
+Mode 1 with the node first (1), Mode 0 (0), and no node (0, with the parser in a call-control
+module). Each variant checks that the network's PVX list holds the two SPVCs. The first variant
+is repeated at 1, 2 and 4 threads and gives the same result at each. This is read order on our
+kernel. The reference's sequential behaviour on the same network is the case
+`atm-spvc-setup`, still to be captured.
+
+**The demand's attributes.** The parser reads the demand's `name`, `Connection Description`,
+`Source Node Configuration` and `Destination Node Configuration` (`Port`, `VPI`, `VCI`), `SPVX
+Type`, `AAL Type`, `Start Time`, `Deletion Time`, `Connection Weight`, `Traffic Contract` and
+`Preferred Routes` (`atm_spvx_conf.pr.c:4058-4260`). The `Traffic Contract` row is parsed by
+`ams_tm_traffic_contract_parse`. With a configuration node, the parser also reads `Traffic
+Characteristics` {`Incoming`, `Outgoing`} in that row. The demand model's own defaults
+(`demands/atm_spvx.demand.m`) are not read by this product, so the tests set every one of these
+attributes. Their `Traffic Contract` row is `ams_traf_gen_v3`'s default row.
+
+**Diagnostics.** Every compiler diagnostic and flow-gate site of the four files was read, and the
+CMake comment and `tests/flow_gate_baseline.txt` name each. None is a new reference defect. The
+`-Wmaybe-uninitialized` sites of the optimised build are classified in `CMakeLists.txt` beside
+the earlier files'. The state audit marks all four network-wide. The parser holds the network's
+VC-end list and its configuration count, and the background source holds its sequence numbers.
+Call control now reaches its children's statics, so the shared-object table grows from 63 to 83
+objects and stays one group. LeakSanitizer found two leaks of the reference's own, both finding K127. The parser's source-module
+lookup does not free its discovery list, and call control never frees the argument memory it gives
+the parser it creates. The rest of what the SPVC network's models leave is suppressed in
+`tests/test_ip_encap_v4.cpp`, one reference function per line with its measured bytes, citing
+finding K50 (b). The parser's `oms_atm_spvx_config` ICI needs no declaration:
+`op_ici_create` falls back to the reference's table for it (finding K241,
+`src/ref_ici_formats.inc`).

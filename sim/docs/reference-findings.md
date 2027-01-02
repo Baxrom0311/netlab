@@ -13650,12 +13650,16 @@ should not spend it again.
   and a call may be processed (`:1977-1985`, `:2535-2543`), so they always take a call from it.
 - **Observable:** in the reference, by this reading, a run whose SPVC configuration says sequential
   set-up and which has a second SPVC to set up from one node while the first is pending ends in
-  a fault at `:812`. Not here: nothing in this tree sets the mode to 1 -- `atm_spvx_conf` is not
-  ported, the mode's default is 0 (`atm/ams_atm_global_support.ex.c:44`, a static), and
-  `ams_atm_spvx_setup_mode_set`'s one caller is `sim/modules/refport/tests/atm_tier2_c_probe.c`,
-  with 3. **What would settle it:** the reference with an `atm_spvx_conf` node in sequential mode
-  and two SPVCs from one source.
-- **Tests:** none; nothing in this tree reaches it.
+  a fault at `:812`. Until sim/atm-spvc nothing in this tree set the mode to 1: the mode's
+  default is 0 (`atm/ams_atm_global_support.ex.c:44`, a static), and `atm_spvx_conf` was not
+  ported. It is now (`sim/docs/atm.md`, section 20), and an `ATM_SPVx_Config` node whose `SPVX
+  Demand Sequencing` `Mode` is 1 sets the mode at begsim (`ref/src/atm_spvx_conf.pr.c:5933`), so
+  the path is reachable here. No test runs it: `tests/test_atm_spvc.cpp` reads the mode every call
+  control holds at 0.5 s, before the first of its two SPVCs from one source starts at 1.0 s.
+  **What would settle it:** the reference with an `atm_spvx_conf` node in sequential mode and two
+  SPVCs from one source, the network of `tests/test_atm_spvc.cpp` run past 1.0 s.
+- **Tests:** none reach the fault. `netlab_refport_tests "[spvc_order]"` pins that the mode is 1
+  at every call control in that network.
 
 ### K124 — the ATM cell was declared with an inherited `payload`: ours charged 808 bits a cell, the reference 424
 
@@ -13837,6 +13841,35 @@ should not spend it again.
   every sample identical to the unpartitioned run); `netlab_refport_tests "[K50]"` ("every shared
   object is a confinement the partitioners honour": one constraint per object, and a node of
   `dist_source` with one of `simple_jammer_source` in one group).
+
+### K127 — two leaks of the SPVC parse path: atm_spvx_conf's discovery list, and the argument memory call control gives it
+
+- **Module:** refport (atm)
+- **Status:** open 2027-01-02, VERIFIED by LeakSanitizer on the reference's code compiled verbatim
+  (GCC 15.2 Debug ASan, `netlab_refport_tests "[spvc]"` with the suppression below off), and by a
+  reading. This is the reference's defect, and it is not patched.
+- **Reference:** (a) `atm/atm_spvx_conf.pr.c:2939` (`oms_atm_pvx_conf_obtain_source_module` creates
+  `process_handle_list_ptr` with `op_prg_list_create`), `:2945-2948` (discovers the node's call
+  control processes into it), `:2952-2965` (with exactly one, returns its module with `FRET` and
+  frees neither the list nor its cell). Only the path that finds none empties the list
+  (`:3050-3056`), and even that path leaves the list header.
+  Callers: `:2845` (once per SPVC woken up), `:3519` and `:4927` (once per hop of a preferred
+  route). (b) `atm/ams_atm_call_control.pr.c:1448` (`ams_cc_spvx_conf_spawn`, with no
+  configuration node: `dummy_ptr = op_prg_mem_alloc (sizeof (int))`), `:1452` (passed to
+  `op_pro_invoke` as the parser's argument memory). The parser only tests it against nil
+  (`atm/atm_spvx_conf.pr.c:5700-5701`), and nothing frees it. Shipped line numbers; our copies are
+  five ahead.
+- **Ours:** `sim/modules/refport/ref/src/atm_spvx_conf.pr.c:2944`, `:2970`,
+  `ams_atm_call_control.pr.c:1453`, `:1457` (verbatim); `sim/modules/refport/tests/test_ip_encap_v4.cpp`
+  (`leak:^oms_atm_pvx_conf_obtain_source_module$` and `leak:^ams_cc_spvx_conf_spawn$`, citing this
+  finding)
+- **What differs:** nothing. (a) Every SPVC whose source node has one call control, which is every
+  node of the ATM library, leaves a list header and one cell unfreed, in the reference as here.
+  (b) One network without a configuration node leaves 4 bytes.
+- **Observable:** in memory only. Measured by LeakSanitizer over the seven `[spvc]` cases: (a) 640
+  bytes in 16 allocations directly and 384 in 16 beneath them, (b) 4 bytes in 1. A process that ends
+  reclaims both, so no result moves.
+- **Tests:** none assert it. The suppressions' comment records the measurement.
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
@@ -17331,28 +17364,28 @@ should not spend it again.
   includes `prg_mapping.h` first, as `fc_rtebrowse_supp.ex.c` does.
 - **Tests:** `netlab_refport_tests` `[k243]`, `netlab_refport_flow_gate`.
 
-### K244 — `gna_http_sess_info`'s `pkt_id` is a 32-bit integer here and a double in the reference
+### K244 — `gna_http_sess_info`'s `pkt_id` was a 32-bit integer here and a double in the reference
 
 - **Module:** apps (`sim/modules/apps/src/common.cpp`); found 2027-01-01 by
   `netlab_format_agreement_tests` `[k241]`, which compares every declared ICI attribute's kind with
   the reference's format file
-- **Status:** open 2027-01-01, VERIFIED BY RUNNING IT for the kind (the test reports it); no effect
-  on a result today, by reading: nothing of ours writes or reads the attribute
+- **Status:** closed 2027-01-02 by `sim/k244-pkt-id`, VERIFIED BY RUNNING IT -- the K244 test fails
+  on main `32db37f3` (the double is refused) and passes with `pkt_id` declared a double
 - **Reference:** `applications/gna_http_cli.pr.c:867` sets `pkt_id` to the cache packet id
   (`op_ici_attr_set (mgr_ici_ptr, "pkt_id", rcvd_cache_packet_id)`), and
-  `applications/gna_http_sess_info.ic.m` declares it `double`
+  `applications/gna_http_sess_info.ic.m` declares it `double` with no default
   (`sim/tools/opnet/ici_reference_defaults.tsv`).
-- **Ours:** `sim/modules/apps/src/common.cpp:185` declares `FieldDef::int_("pkt_id", 32)`. The
-  HTTP client (`sim/modules/apps/src/http.cpp:188-215`) writes `server_index`, `session_key` and
-  `http_command` and never `pkt_id`: it does not model the reference's cache path, the one writer.
-- **What differs:** the kind. A value of 2^31 or more, which the reference's double holds exactly
-  up to 2^53, would not fit ours.
-- **Observable:** none today. If the cache path is modelled, a cache packet id past 2^31 - 1 would
-  wrap or be refused here where the reference carries it.
-- **Tests:** `netlab_format_agreement_tests` `[k241]`, where it is pinned by this id in
-  `kind_is_an_open_finding()` and fails once it agrees without the pin removed. To close: declare it
-  a double (a one-line change in `sim/modules/apps/src/common.cpp`), red first with a value past
-  2^31 that must round-trip.
+- **Ours:** `sim/modules/apps/src/common.cpp` declares `FieldDef::real("pkt_id")`, with no default,
+  as the file does; until 2027-01-02 it was `FieldDef::int_("pkt_id", 32)`. The HTTP client
+  (`sim/modules/apps/src/http.cpp`) writes `server_index`, `session_key` and `http_command` and
+  never `pkt_id`: it does not model the reference's cache path, the one writer.
+- **What differs:** nothing, now. Before, the attribute refused a double and any value past
+  2^31 - 1, which the reference's double holds exactly up to 2^53.
+- **Observable:** none on a result, then or now: nothing of ours wrote or read the attribute. What
+  the fix makes possible is the cache path: an id past 2^31 now round-trips.
+- **Tests:** `netlab_apps_tests` `[k244]` (`tests/test_http.cpp`: 2^31 + 5 set as a double reads
+  back exactly); `netlab_format_agreement_tests` `[k241]`, which no longer pins it
+  (`kind_is_an_open_finding()` is empty).
 
 ### K245 — five ICI attributes the reference declares as a pointer to a struct carry the value here
 

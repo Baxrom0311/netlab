@@ -1307,7 +1307,9 @@ category table. Each time it was one group: no model added since made a new one.
 join were `docsis_cmts` and `random_mobility_mgr`. The single group is the support
 packages': `oms_dist_support.ex.c`'s cache of distribution handles alone is reached by 27 models,
 `oms_data_def.ex.c`'s category table by 20 and `oms_auto_addr_support.ex.c`'s address table by
-13.
+13. On `sim/atm-spvc` (2027-01-02, the same kind of build), the four SPVC models
+(`sim/docs/atm.md`, section 20) bring it to 83 objects joining 61 of the 101 audited models, still
+one group. The distribution-handle cache is then reached by 30 models and the category table by 24.
 
 **The refusal is per object, not per group.** One group of 57 would confine every network that
 holds any two of them, for example a WLAN station and an `ip_traf_gen` that share nothing but a
@@ -1346,7 +1348,7 @@ single-model constraints first, and skips any constraint that joined nothing not
 A network of one such model reads as it did. An object is named only where it joined two
 different models:
 `netlab: note: --partitions 4 gives 3 partitions (4 without confinement):
-oms_dist_support.ex.c:known_dist_handle_mapping is one C object shared by 27 models, so dA and jB
+oms_dist_support.ex.c:known_dist_handle_mapping is one C object shared by 30 models, so dA and jB
 share one partition` (`netlab_cli_tests "two models that share an object*"`).
 
 ### 8.3c Confinement is a layout, not a refusal (2026-12-31)
