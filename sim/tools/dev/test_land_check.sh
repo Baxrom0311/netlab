@@ -6,6 +6,14 @@
 # PROVENANCE: ours.
 set -u
 LC=$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")
+SELF=$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")
+# The caller's environment stops here: GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE and the like (a git
+# hook or a worktree script has them exported) would point every git command of the throwaway
+# repository and of land_check.sh elsewhere, and the caller's git configuration (commit.gpgsign,
+# hooks) would reach its commits. GATES_*, NL_*: land_check.sh reads none, cleared as test_gates.sh
+# clears them. The last case runs the suite again with them set.
+for v in $(compgen -e); do case $v in GIT_*|GATES_*|NL_*) unset "$v" ;; esac; done
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 pass=0; bad=0
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/test_land_check.XXXXXX"); trap 'rm -rf "$scratch"' EXIT
 export TMPDIR=$scratch
@@ -103,5 +111,13 @@ echo "x" >> sim/docs/reference-findings.md
 check "a worktree when HEAD is dirty"  1 "tree $scratch/land-check-"              "$LC" "$DUP" --main main
 git checkout -q -- sim/docs/reference-findings.md
 
+# The suite once more, in a caller's environment that would change every case it reached.
+if [ -z "${TEST_LAND_CHECK_NESTED:-}" ]; then
+  printf '[commit]\n\tgpgsign = true\n[user]\n\tsigningkey = no-such-key\n' > "$scratch/hostile.gitconfig"
+  check "a caller's GIT_*, GATES_*, NL_* reach no case" 0 "passed, 0 failed" \
+    env TEST_LAND_CHECK_NESTED=1 GIT_DIR=/nonexistent GIT_WORK_TREE=/nonexistent GIT_INDEX_FILE=/nonexistent \
+        GIT_CONFIG_GLOBAL="$scratch/hostile.gitconfig" GATES_RELEASE_TARGETS=all NL_MIN_FREE_GB=999999 \
+        bash "$SELF" "$LC"
+fi
 echo "$pass passed, $bad failed"
 [ "$bad" = 0 ]
