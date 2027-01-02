@@ -100,6 +100,7 @@ Result<RunOutcome> run_dist_outcome_visualizer(const RunRequest& rq) {
 
     process::Network net({.seed = rq.seed, .partitions = rq.partitions == 0 ? 1u : rq.partitions,
                           .threads = rq.threads});
+    observe_network(net);
     if (auto r = refport::register_ref_models(net.models()); !r)
         return fail(Errc::Run, "registering the reference's process models was refused");
 

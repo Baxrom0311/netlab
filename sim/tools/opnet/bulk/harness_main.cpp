@@ -20,11 +20,16 @@
 //                  name (harness_node.hpp, which holds this stage and the alone one)
 //   harness node-det DEVICES.json
 //                  that device twice, on two partitions where it may be, at 1 and 2 threads
+//   harness det-at N
+//                  what `det` runs, at N threads only; prints the digest's hash and then the
+//                  digest itself, one "BULK digest-line" per line (sim/tools/opnet/bulk/det_sweep.py
+//                  compares them across thread counts; finding K166)
 //
 // Every line it prints starts with "BULK ", so the classifier can tell its report from what the
 // model and the product write to stdout.
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <format>
 #include <fstream>
 #include <memory>
@@ -122,6 +127,27 @@ int det_mode() {
     return 0;
 }
 
+int det_at_mode(const char* arg) {
+    const unsigned long n = std::strtoul(arg, nullptr, 10);
+    if (n == 0 || n > 64) {
+        std::fprintf(stderr, "det-at: a thread count from 1 to 64, not '%s'\n", arg);
+        return 2;
+    }
+    say("model", bulk::entries().front().model->name);
+    say("det-partitions", bulk::entries().front().reaches_static_state ? "1 (static state)" : "2");
+    const std::string d = det_run(static_cast<std::uint32_t>(n));
+    say(std::format("det-at-{}", n), std::format("{:016x} {} bytes", bulk::fnv1a(d), d.size()));
+    std::size_t b = 0;
+    while (b < d.size()) {
+        std::size_t e = d.find('\n', b);
+        if (e == std::string::npos) e = d.size();
+        std::printf("BULK digest-line %s\n", d.substr(b, e - b).c_str());
+        b = e + 1;
+    }
+    say("done", "1");
+    return 0;
+}
+
 // The device document bulk_import.py wrote for the in-node stage, parsed once.
 const std::vector<model::Model>& devices_doc(const char* path) {
     static std::vector<model::Model> doc;
@@ -161,6 +187,7 @@ int main(int argc, char** argv) {
     if (mode == "det") return det_mode();
     if (mode == "node" && argc > 2) return node_mode(argv[2]);
     if (mode == "node-det" && argc > 2) return node_det_mode(argv[2]);
-    std::fprintf(stderr, "usage: %s run|det|node DEVICES.json|node-det DEVICES.json\n", argv[0]);
+    if (mode == "det-at" && argc > 2) return det_at_mode(argv[2]);
+    std::fprintf(stderr, "usage: %s run|det|det-at N|node DEVICES.json|node-det DEVICES.json\n", argv[0]);
     return 2;
 }

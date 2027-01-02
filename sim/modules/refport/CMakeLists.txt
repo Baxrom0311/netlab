@@ -1741,6 +1741,16 @@ add_test(NAME netlab_bulk_import_doc_current
 # a file a re-land finds already in ref/src (#399 reached main without three; #401). Needs no build.
 add_test(NAME netlab_bulk_import_land_tests
   COMMAND ${CMAKE_COMMAND} -E env python3 -I ${CMAKE_SOURCE_DIR}/tools/opnet/test_bulk_import_land.py)
+# Finding K166: the three census models whose string buffers no attribute writes alone (bulk_import.py,
+# ZERO_INIT) give identical digests at 1, 2 and 4 threads. Measures them with this tree's flags, so it
+# needs the reference installation and the generated sources (skipped, 77, without them) and
+# compiles the census corpus once into the scratch (ccache and the verdict cache serve it after):
+# label `extended`.
+add_test(NAME netlab_bulk_census_det_sweep
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I ${CMAKE_SOURCE_DIR}/tools/opnet/bulk/det_sweep.py
+          --build ${CMAKE_BINARY_DIR} --scratch ${CMAKE_BINARY_DIR}/bulk-det-sweep)
+set_tests_properties(netlab_bulk_census_det_sweep PROPERTIES LABELS extended SKIP_RETURN_CODE 77
+  TIMEOUT 5400 PROCESSORS 4)
 
 # The one test in this module that is MEANT to abort. src/oma_ot_shim.c gives the five Oma_Ot_*
 # procedures oms_ot_support.ex.c reaches a body that aborts naming itself, because the `.ot` output

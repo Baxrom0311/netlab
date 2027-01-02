@@ -430,6 +430,7 @@ Result<RunOutcome> run_udp_app_throughput(const RunRequest& rq) {
     auto env = std::make_shared<apps::AppsEnv>();
     process::Network net(
         process::NetworkConfig{.seed = rq.seed, .partitions = rq.partitions, .threads = rq.threads});
+    observe_network(net);
     apps::register_models(net, env);
     ip::register_models(net);
     // Only the UDP process and its formats: `udp::register_udp` would also register that
