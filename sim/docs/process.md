@@ -1124,9 +1124,11 @@ Non-existing MAC address is provided as the destination address, ..."), at 1, 2 
 3 of 3 runs (GCC 15.2 Release, `3b5fc09a`), where in the one-partition run 467 frames reach the station in 1 s (`netlab_device_coverage_tests
 "[w53][determinism]"`). The pool is now the network's "MAC Addresses" table
 (`MacAddressTable`, `sim/modules/process/include/netlab/process/process.hpp`):
-network initialisations fill it (today one, `register_mac_addresses` in
+network initialisations fill it (`register_mac_addresses` in
 `sim/modules/ethernet/src/mac.cpp`, which registers every `ethernet_mac_v2` with the address pool
-from the network as built, resolves it and enters what it resolved), `Network::run_until` freezes
+from the network as built, resolves it and enters what it resolved, and since 2027-01-02
+`register_wlan_mac_addresses` in `sim/modules/wireless/src/builder.cpp`, which enters every
+native `wlan_mac`, finding K221), `Network::run_until` freezes
 it after the last network initialisation and before the first begin-simulation interrupt, and the
 shim builds the reference's descriptor from it. Every partition reads one content in any order,
 so a reader in one partition may ask about a MAC of another. The RPG models stay confined to one
