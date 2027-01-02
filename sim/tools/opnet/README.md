@@ -154,6 +154,8 @@ python3 -I sim/tools/opnet/bulk_import.py land --build build
                                     # fragment, the smoke tests, the flow-gate sites (Clang's -Werror
                                     # classes are measured with the build's compile commands)
 python3 -I sim/tools/opnet/bulk_import.py --check      # ctest netlab_bulk_import_doc_current
+python3 -I sim/tools/opnet/bulk_import.py check-generated  # ctest netlab_bulk_import_generated_current:
+                                    # land's files are what it writes, so a hand edit fails
 ```
 
 `measure` needs a Debug build of this tree (its `compile_commands.json`, its archives and
