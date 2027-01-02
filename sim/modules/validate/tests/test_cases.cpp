@@ -448,6 +448,14 @@ std::map<std::string, std::string> no_closed_form(const ValidationCase& c) {
         for (const auto& t : c.stats) out.emplace(t.key.to_string(), "exponential traffic and contention");
         return out;
     }
+    if (c.id == "rpg-self-similar-vs-exponential") {
+        // All 17: a queue fed by a self-similar source, and one fed by an exponential source
+        // through a CSMA/CD hub. The rates are draws of a run like the rest.
+        std::map<std::string, std::string> out;
+        for (const auto& t : c.stats)
+            out.emplace(t.key.to_string(), "a self-similar source, or an exponential one through a contended hub");
+        return out;
+    }
     if (c.id == "ospf-convergence") {
         // Three of its eight. The window holds a number of Hellos that is itself random - a
         // steady-state Hello timer is now + HelloInterval + uniform(0, HelloInterval/10) - so the
@@ -593,7 +601,8 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
                                           "eth-coax-bus-csmacd", "eth-coax-collisions", "eth-switched-lan",
                                           "ip-forward-chain", "mm1-queue",
                                           "ospf-convergence", "ptp-link-throughput-delay",
-                                          "rip-convergence", "stb-initial", "stb-new-port-path-cost", "stb-new-root",
+                                          "rip-convergence", "rpg-self-similar-vs-exponential",
+                                          "stb-initial", "stb-new-port-path-cost", "stb-new-root",
                                           "tcp-transfer", "udp-app-throughput",
                                           "wlan-dcf-two-station", "wlan-dcf-two-station-refmac", "wlan-pcf-vs-dcf"});
     std::size_t ready = 0, pending = 0;
@@ -638,7 +647,8 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
     // 16 with atm-cbr-ubr-priority, declared 2026-12-25 with its eight closed forms; 17 with
     // wlan-pcf-vs-dcf (2026-12-29), against the capture of 2026-12-24.
     // 20 with the three stb-* cases (2026-12-30), one per scenario of the reference's `STB` project.
-    CHECK(ready == 20);
+    // 21 with rpg-self-similar-vs-exponential (2027-01-01), the reference's RPG_Traf_Gen scenario.
+    CHECK(ready == 21);
     // Every shipped case is ready as of this integration: the last pending one
     // (`ip-forward-chain`) acquired its runner and its reference numbers. The pending branch above
     // is kept, because the next case to be written starts there.
@@ -666,7 +676,7 @@ TEST_CASE("every ready case has a runner, every pending case names the module it
                                    "eth-coax-collisions",
                                    "eth-switched-lan",
                                    "ip-forward-chain", "mm1-queue", "nlm", "ospf-convergence", "ptp-link",
-                                   "rip-convergence", "stb-ring", "tcp-transfer", "udp-app-throughput",
+                                   "rip-convergence", "rpg-self-similar", "stb-ring", "tcp-transfer", "udp-app-throughput",
                                    "wlan-dcf-two-station", "wlan-dcf-two-station-refmac", "wlan-pcf-vs-dcf"});
 }
 
@@ -686,7 +696,8 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         {"rip-convergence", 72},      {"tcp-transfer", 8},         {"udp-app-throughput", 9},
         {"wlan-dcf-two-station", 29}, {"wlan-dcf-two-station-refmac", 29},
         {"atm-uni-svc-call", 16},     {"atm-cbr-ubr-priority", 22}, {"wlan-pcf-vs-dcf", 21},
-        {"stb-initial", 21},          {"stb-new-root", 21},        {"stb-new-port-path-cost", 21}};
+        {"stb-initial", 21},          {"stb-new-root", 21},        {"stb-new-port-path-cost", 21},
+        {"rpg-self-similar-vs-exponential", 17}};
     std::size_t in_the_suite = 0;
     for (const auto& c : cat.all()) {
         INFO(c.id);
@@ -704,7 +715,10 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         // wlan-pcf-vs-dcf has its long gate (twenty per-seed tests and a comparison).
         // The three stb-* cases have one each (17, 19 and 21 pass of 21, the rest inconclusive:
         // finding W50).
+        // rpg-self-similar-vs-exponential has its long gate (17 pass of its 17 on the declared
+        // eighty seeds; no fail and at most four inconclusive over re-draws).
         if (c.id != "eth-coax-collisions" && c.id != "dist-outcome-visualizer" &&
+            c.id != "rpg-self-similar-vs-exponential" &&
             c.id != "atm-uni-svc-call" && c.id != "atm-cbr-ubr-priority" && c.id != "wlan-pcf-vs-dcf" &&
             !c.id.starts_with("stb-") &&
             !c.id.starts_with("wlan-dcf-two-station"))
@@ -1784,4 +1798,42 @@ TEST_CASE("a case that borrows another's reference reads that case's files and c
     ValidationCase self = *refmac;
     self.reference_case = self.id;
     CHECK_FALSE(self.validate().has_value());
+}
+
+TEST_CASE("a case the catalogue refuses is recorded with its name and the rule it broke",
+          "[validate][cases][refused]") {
+    // The shipped catalogue refuses nothing: a refused case is silently absent from every run.
+    const CaseCatalogue shipped = builtin_cases();
+    CHECK(shipped.refused().empty());
+
+    const ValidationCase* good = shipped.find("mm1-queue");
+    REQUIRE(good != nullptr);
+    CaseCatalogue cat;
+
+    // A draft whose statistic has no closed form and does not say why.
+    ValidationCase no_reason = *good;
+    no_reason.id = "draft-no-reason";
+    no_reason.stats.front().no_closed_form = true;
+    no_reason.stats.front().comment.clear();
+    CHECK_FALSE(cat.add(no_reason).has_value());
+
+    // A draft with a zero-wide band.
+    ValidationCase zero_band = *good;
+    zero_band.id = "draft-zero-band";
+    zero_band.stats.front().band = EquivalenceBand{0.0, 0.0};
+    CHECK_FALSE(cat.add(zero_band).has_value());
+
+    // An accepted case, then the same id again.
+    REQUIRE(cat.add(*good).has_value());
+    CHECK_FALSE(cat.add(*good).has_value());
+
+    REQUIRE(cat.refused().size() == 3);
+    CHECK(cat.all().size() == 1);
+    CHECK(cat.refused()[0].id == "draft-no-reason");
+    CHECK(cat.refused()[0].reason.find("draft-no-reason") != std::string::npos);
+    CHECK(cat.refused()[0].reason.find("no closed form without saying why") != std::string::npos);
+    CHECK(cat.refused()[1].id == "draft-zero-band");
+    CHECK(cat.refused()[1].reason.find("has no equivalence band") != std::string::npos);
+    CHECK(cat.refused()[2].id == "mm1-queue");
+    CHECK(cat.refused()[2].reason.find("duplicate case id") != std::string::npos);
 }

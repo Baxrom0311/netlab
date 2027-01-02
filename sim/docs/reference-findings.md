@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 112
+    open findings: 111
 
 ## Settled by a reading, and NOT a finding
 
@@ -5538,6 +5538,27 @@ should not spend it again.
   differences, in which a delay common to both ends cancels (the case notes show it for the
   link's serialisation), and its traffic sums count packets, not instants. Debug ASan/UBSan (139
   tests) and Clang 21.1.8 passed.
+
+### W69 — udp-app-throughput's inter-repetition times were the row default, not the scenario's `constant (0)`
+
+- **Module:** validate (the udp-app-throughput builder)
+- **Status:** closed 2027-01-02, VERIFIED BY RUNNING IT -- the cause was ours: the builder left the
+  profile's and its application row's `Inter-repetition Time` at the row default,
+  `exponential (300)`, where `NLUDP-vconf.nt.m` sets `constant (0)` on both. The case notes
+  listed the reference's `constant (0)` and said nothing of ours, which read as a correspondence
+  that was not there. Found by the builder guard (`sim/tools/opnet/probes/ntm_attr_check.py`
+  `sweep`, 2027-01-02).
+- **The fix (2027-01-02):** both set to `constant (0)`, red first (`netlab_builder_fidelity_tests`,
+  "W69": two failures before the fix, `"exponential (300)" == "constant (0)"`).
+- **Reference:** `profile_config.pr.m` (the row default `exponential (300)`), and the
+  `Profile Config` node of `NLUDP-vconf.nt.m`, written by the case's generator
+  (`sim/validation/cases/udp-app-throughput.md`, "The reference side").
+- **Ours:** `sim/modules/validate/src/case_udp_app_throughput.cpp`.
+- **What differs:** nothing since the fix. Until then the two strings differed and no number could
+  show it: with `Number of Repetitions` `constant (0)` on both sides neither is ever drawn.
+- **Observable:** none, measured: `sim/tools/dev/gates.sh` at `2b79767b` against main `9de5b296`
+  (Release GCC 15.2, 2027-01-02) found all 22 reports byte-identical, udp-app-throughput's among
+  them, and 0 of the suite's 141 statistics moved. Debug ASan/UBSan and Clang 21.1.8 passed.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
@@ -16534,7 +16555,9 @@ should not spend it again.
 
 - **Module:** process; refport
 - **Status:** open 2026-12-30, VERIFIED BY RUNNING IT -- every run of the `node-link-fail` probe
-  shows it, for nodes and links, failures and recoveries.
+  shows it, for nodes and links, failures and recoveries. Parts (2) and (3) closed 2027-01-01
+  (branch `sim/k190-condition-write`, below); part (1) stays open as a design decision, not a
+  defect to fix.
 - **Reference:** `utilities/oms/oms_failrec_support.ex.c:549` (a node) and `:656` (a link) write
   `condition` as the probe does; measured, `sim/tools/opnet/probes/node-link-fail/run.txt`: run `k`, `:291-299` -- `NLNF WRITE obj=s1 t=1 value=0
   before=1`, then seven `NLNF FAILURE ... src=s1` lines (s0's eth_mac_intf, bursty_gen and sink,
@@ -16547,7 +16570,7 @@ should not spend it again.
   every module of the failed node and every network-wide module elsewhere),
   `sim/modules/process/src/kp.cpp` (`op_ima_obj_attr_get`: `condition` answers the pre-run
   timeline)
-- **What differs:** three things. (1) **When.** The reference runs every interrupted module's
+- **What differs:** three things, of which (2) and (3) are fixed since (below). (1) **When.** The reference runs every interrupted module's
   invocation inside the writer's `op_ima_obj_attr_set`, before the writer's executive goes on;
   ours runs them as events of that instant after the writer's invocation returns (ours prints
   `WROTE` straight after `WRITE`, and the `FAILURE` lines after it). (2) **Not the writer.** The
@@ -16567,8 +16590,57 @@ should not spend it again.
   statement. The Failure Recovery node's process writes every `condition`
   (`oms_failrec_support.ex.c:547-594`, `:653-671`) and is one module, so (2) concerns only that
   module's own interrupts.
-- **Tests:** none of the reference's behaviour yet; `netlab_nlnf_probe_tests` pins ours
-  (`sim/modules/model/tests/nlnf_probe_ours.hpp`), and the reference's lines are `run.txt`.
+- **Fixed, parts (2) and (3) (2027-01-01, branch `sim/k190-condition-write`).** (2) A write that
+  makes the change the timeline has at that instant is noted on the writing module
+  (`kp::condition_write_agrees`, `ProcessorModule::note_condition_write`); when that module's own
+  failure or recovery interrupt for the object comes, at the same instant, it is dropped and
+  reported as the reference reports it, one "... the process is already within an invocation"
+  per write (run.txt :362-372 and every run after it: k 2, e 10, l 10, m 10, c 4, r 1). (3)
+  `op_ima_obj_attr_get` of a node's or a link's `condition` answers
+  `ProcessorModule::condition_seen`: the timeline away from a change; at the instant of one, for
+  a module the change's interrupt goes to, the old value before its interrupt, enabled inside it
+  and the new value after it, and for the writer the old value before its write and the new one
+  after. A module the change's interrupt does not go to reads the timeline, as before. Each
+  answer depends only on the reading module's own progress through the instant and on the fixed
+  timeline, so nothing another partition does reaches it. MEASURED: every WRITE, WROTE, FAILURE
+  and RECOVERY line of run.txt and run-dr.txt, as a multiset per run, is now printed by the twin
+  as the reference prints it. The twin's lines that differ from the reference's (unified diff,
+  + and - lines counted, the capture read as below) went from k 18, e 106, l 134, m 130, c 52,
+  d 0, r 5 on main `55ce042c` to k 16, e 96, l 124, m 120, c 48, d 0, r 4 with part (2) and
+  k 4, e 36, l 36, m 24, c 12, d 0, r 2 with part (3). Every line that still differs is the order
+  within the instant of a write, part (1): the WROTE line, the writer's own statements after its
+  write (SELF, SEND, and in run c its second WRITE), and in run e two STAT lines of s1.mac at 2.5
+  and 5.5 s that ours runs before s1.mac's RECOVERY of that instant, so they read `cond=0` where
+  the reference, having run the RECOVERY inside the write, prints `cond=1`. The capture: in runs
+  e, l and m one RECOVERY line of s1.mac at 3.5 s is cut into the last line of a console error box
+  ("| T (3.5), EV NLNF RECOVERY ...", run.txt :569, :849, :1080); the twin's reader takes the
+  line from there, and without it each of those runs counts one line more.
+- **Part (1), a design decision, not a fix.** The reference runs every interrupted module inside
+  the writer's `op_ima_obj_attr_set`, before the writer's next statement. Ours cannot do that as
+  things stand, and there are two ways it could: (a) **a synchronous nested invocation across
+  partitions** -- the writer's partition would run modules of other partitions in the middle of
+  one of its events, which breaks the rule the kernel's determinism rests on (a partition touches
+  only its own modules, and other partitions see its effects no earlier than its lookahead), so
+  results would depend on the thread schedule unless every partition stopped at the write; or (b)
+  **a zero-lookahead barrier per write** -- every partition stops at the write's instant, the
+  writer's event is split at the write, every recipient's interrupt runs, then the writer
+  resumes. That keeps determinism, but it costs a global barrier for every `condition` write and
+  a way to suspend a process in the middle of an executive, which the FSM engine does not have
+  (the reference's kernel does it on its own stack). With the Failure Recovery node the only
+  reference model that writes `condition` during a run, and parts (2) and (3) giving every read
+  and every interrupt the reference's values, what remains observable is only the order within
+  the instant: the writer's statements after the write run before the interrupted modules do,
+  where the reference runs them after; a module whose other event of that instant runs before its
+  interrupt for the change reads the old value, where the reference has already run the
+  interrupt and answers the new one (the two STAT lines above); and a module that takes no
+  interrupt for the change reads the new value for the whole instant. Which of (a) or (b), if either, is the owner's call; it is
+  recorded here and left.
+- **Tests:** `netlab_nlnf_probe_tests "[nlnf][k190]"` -- the writer's lines and errors against the
+  reference's counts, and the four kinds of condition line against run.txt and run-dr.txt as
+  multisets; `netlab_nlnf_probe_tests "[nlnf]"` pins ours (`sim/modules/model/tests/nlnf_probe_ours.hpp`);
+  in `netlab_process_tests`, "K150 a link's source, mode filtering and condition, read from inside
+  the run" reads a link at its change's instants before the reader's interrupt, with the
+  reference's reads before and after a change quoted (run.txt :705, :715, :719, :729).
 
 ### K191 — `op_topo_assoc` walks a module's input streams in another order
 
@@ -16740,19 +16812,34 @@ should not spend it again.
 
 ### K221 — our `wlan_mac_interface` declares `Destination Address` -1, broadcast; the reference's `.pr.m` declares "Random", -2
 
-- **Module:** wireless (`sim/modules/wireless/src/builder.cpp:38`); found by the native-defaults scan
-- **Status:** open 2026-12-30, VERIFIED by reading both sides; not run
+- **Module:** wireless (`sim/modules/wireless/src/builder.cpp:44`); found by the native-defaults scan
+- **Status:** closed 2027-01-02 (branch `sim/wlan-random-dest`), VERIFIED by reading both sides
+  and by running ours; opened 2026-12-30
 - **Reference:** `wireless_lan/wlan_mac_interface.pr.m`, `Destination Address` defaults to the
   symbol "Random", -2 (`OMSC_AA_AUTO_ASSIGN`); `wlan_mac_interface.pr.c:131` reads it, and for
   each packet from above `:329-333` draws a destination from the address package
   (`oms_aa_dest_addr_get_core`) when it is -2, and uses the attribute's value otherwise.
-- **Ours:** `sim/modules/wireless/src/builder.cpp:38` declares -1, "broadcast", and `:56` falls
-  back to the same.
-- **What differs:** a WLAN station whose traffic destination is left at the default broadcasts
-  here and unicasts to a random station in the reference: no ACKs, no retransmissions, and a
-  different load. Cases that set a destination are not affected.
-- **Observable:** not measured; any scenario with an unconfigured `wlan_mac_interface`.
-- **Tests:** none.
+- **Ours:** until 2027-01-02 `sim/modules/wireless/src/builder.cpp` declared -1, "broadcast", and
+  sent every packet to the attribute's value. Now `sim/modules/wireless/src/builder.cpp:44` declares -2
+  with the symbol "Random", and `WlanMacInterface::packet_destination`
+  (`sim/modules/wireless/src/builder.cpp:98`) draws each packet's destination with
+  `draw_random_destination` (`sim/modules/wireless/src/builder.cpp:123`, the package's loop) from the network's MAC Addresses
+  table, which the native WLAN MACs join by the network initialisation
+  `register_wlan_mac_addresses` (`sim/modules/wireless/src/builder.cpp:142`) and in which a MAC in a bridge's node is an invalid
+  destination. `WlanBuilder` still sets -1 unless told otherwise
+  (`sim/modules/wireless/include/netlab/wireless/builder.hpp:118`, `StationOptions::
+  traffic_destination`): the builder's default, kept for the cases pinned on it
+  (`sim/docs/wireless.md` 7.0).
+- **What differs:** (until 2027-01-02) a WLAN station whose traffic destination was left at the
+  model's default broadcast here and unicast to a random station in the reference: no ACKs, no
+  retransmissions, and a different load. Now nothing, for a `wlan_mac_interface` made without the
+  builder; a builder-made one still broadcasts unless the case sets -2, on purpose.
+- **Observable:** measured 2027-01-02: three stations at Random each take the others' packets and
+  drop none for want of an answer (`netlab_wireless_tests "[k221]"`); beside an Ethernet pair in
+  another partition they also draw its two addresses, and the result is the same at 1 and 2
+  partitions and 1, 2 and 4 threads (`netlab_device_coverage_tests "[k221]"`).
+- **Tests:** `netlab_wireless_tests "[k221]"` (`sim/modules/wireless/tests/test_random_destination.cpp`),
+  `netlab_device_coverage_tests "[k221]"` (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`).
 
 ### K222 — our `mpls_config` declares `LSP Specification File` "None", the reference's `.pr.m` "Not Used"
 
@@ -16873,6 +16960,29 @@ should not spend it again.
 - **Fix, not made here:** once the "MAC Addresses" table is frozen before the run (the pool's
   move), make it the one authority, with the reference MACs' package answered from it.
 - **Tests:** none.
+
+### K228 — the address package's random draw ends the run when its 1024th try succeeds
+
+- **Module:** wireless (`sim/modules/wireless/src/builder.cpp`, `draw_random_destination`);
+  found while porting the draw for finding K221
+- **Status:** closed 2027-01-02, VERIFIED by reading the reference and by running ours: ours keeps
+  the reference's behaviour, recorded so that nobody "fixes" it into a disagreement
+- **Reference:** `utilities/oms/oms_auto_addr_support.ex.c:733-785`, `oms_aa_dest_addr_get_core`:
+  the loop draws `index = (int) (array_size * op_dist_uniform (1.0))` while the pick is an invalid
+  destination or the source and `num_tries < 1024` (`:766-773`), and then ends the simulation when
+  `num_tries == 1024` (`:777-782`), whether or not the 1024th pick was a valid one; the pick is
+  returned all the same (`:785`).
+- **Ours:** `sim/modules/wireless/src/builder.cpp`, `draw_random_destination`, reports
+  `exhausted` by the same test after the same loop, and `WlanMacInterface::packet_destination`
+  ends the run on it in the package's words.
+- **What differs:** nothing. A station whose 1024th draw finds a destination ends the run in both,
+  where a reading of the message ("No random destination can be chosen after 1024 trials") would
+  expect it to go on.
+- **Observable:** only with a table in which valid destinations are rare enough that 1023 draws
+  miss them; with one valid destination among n entries that is (1 - 1/n)^1023, about 3e-5 for
+  n = 100.
+- **Tests:** `netlab_wireless_tests "[k228]"` (`sim/modules/wireless/tests/test_random_destination.cpp`):
+  1023 misses then a hit ends the run, 1022 misses then a hit does not.
 
 ### K164 — rip_ng's census row depends on an uninitialised stack buffer: its start time is read from a local no attribute wrote
 
