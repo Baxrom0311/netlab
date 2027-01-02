@@ -327,7 +327,13 @@ model directory. What the scenario is, numerically:
   `Start Time` `constant (0.5)`, application `Start Time Offset` `constant (0)`, both `Duration`
   fields `constant (1e+06)` (longer than any run, so neither side depends on how the
   `End of Simulation` symbol is resolved) and `Repeatability` {`Number of Repetitions`
-  `constant (0)`, `Repetition Pattern` 0 (Serial), `Inter-repetition Time` `constant (0)`};
+  `constant (0)`, `Repetition Pattern` 0 (Serial), `Inter-repetition Time` `constant (0)`}.
+  Our builder writes the same since finding W69 (2027-01-02). Until then these notes listed the
+  reference's `Inter-repetition Time` and said nothing of ours, which was the row default
+  `exponential (300)` on the profile and on its application row. No repetition is ever scheduled
+  on either side, so neither value is drawn, and the fix moved nothing: all 22 release reports,
+  this case's among them, were byte-identical before and after (`sim/tools/dev/gates.sh`,
+  Release GCC 15.2, `2b79767b` against `9de5b296`);
 * on the client, `Application: Supported Profiles` = {`nludp_profile`, `Traffic Type` 100} and
   `Application: Destination Preferences` mapping `Video Destination` for application `nludp_video`
   to the actual name `server` with selection weight 1; on the server,

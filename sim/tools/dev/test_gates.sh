@@ -4,6 +4,11 @@
 # PROVENANCE: ours.
 set -u
 G=$1; WT=$2
+# The caller's environment stops here. gates.sh reads GATES_*, NL_MIN_FREE_GB and NETLAB_DEPS, and
+# the precheck PRECHECK_*; whoever runs this may have any of them exported - a gates.sh run of a
+# reference-file branch has GATES_RELEASE_TARGETS=all, and its ctest runs this. Each case sets what
+# it means to and nothing else reaches gates.sh. The last case runs the suite again with them set.
+for v in $(compgen -e); do case $v in GATES_*|NL_*|NETLAB_DEPS|PRECHECK_*) unset "$v" ;; esac; done
 pass=0; bad=0
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/test_gates.XXXXXX"); trap 'rm -rf "$scratch"' EXIT
 # A TMPDIR for gates.sh that is never a tmpfs: the directory the test runs in (the build tree).
@@ -120,5 +125,13 @@ check "reports: not folded in the 141" 4 "moved (suite): 0 statistics moved of 1
 cp "$RB/modules/validate/rpg-self-similar-report.json" "$RT/modules/validate/"
 check "reports: another report same"   0 "other report rpg-self-similar-report.json: 4 leaves, 0 differ, 0 base only, 0 tip only" cmpr c5 "$RB" "$RT"
 grep -q "notes.txt" "$scratch/c5/release-bytes.txt" && { echo "FAIL reports: a non-report file was collected"; bad=$((bad+1)); } || { echo "ok   reports: a non-report file is not collected"; pass=$((pass+1)); }
+# The suite once more, in a caller's environment that would change every case it reached.
+if [ -z "${TEST_GATES_NESTED:-}" ]; then
+  check "a caller's GATES_*, NL_* reach no case" 0 "passed, 0 failed" \
+    env TEST_GATES_NESTED=1 GATES_RELEASE_TARGETS=all GATES_DRY_RUN=1 GATES_CXX=no-such-g++ GATES_CC=no-such-gcc \
+        GATES_CLANG_CXX=no-such-clang++ GATES_CLANG_CC=no-such-clang GATES_OUT="$scratch/elsewhere" \
+        GATES_TEST_REPORTS=/nonexistent:/nonexistent GATES_CTEST_JOBS=99 GATES_CCACHE=no-such-ccache \
+        NL_MIN_FREE_GB=999999 NETLAB_DEPS=/nonexistent PRECHECK_COMPDB=/nonexistent bash "$0" "$G" "$WT"
+fi
 echo "$pass passed, $bad failed"
 [ $bad = 0 ]

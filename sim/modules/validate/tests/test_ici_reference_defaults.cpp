@@ -335,11 +335,8 @@ const Pins& kind_is_ours() {
 // A kind that differs from the file and is NOT deliberate: an open finding, pinned by its id so the
 // gate stays green while it is open and fails the day it is fixed without the pin being removed.
 const Pins& kind_is_an_open_finding() {
-    static const Pins p = {
-        {"gna_http_sess_info/pkt_id",
-         "K244: the reference declares a double (the cache packet id, gna_http_cli.pr.c:867); ours a "
-         "32-bit integer (sim/modules/apps/src/common.cpp)"},
-    };
+    // Empty since K244 closed (gna_http_sess_info/pkt_id, now a double).
+    static const Pins p = {};
     return p;
 }
 
