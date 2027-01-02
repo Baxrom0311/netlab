@@ -591,6 +591,7 @@ Result<RunOutcome> run_tcp_transfer(const RunRequest& rq) {
     const auto server_part = static_cast<kernel::PartitionId>(1 % parts);
 
     Network net({.seed = rq.seed, .partitions = parts, .threads = rq.threads});
+    observe_network(net);
     tcp::register_tcp(net);
     (void)net.models().add("nltcp_xfer_ip",
                            [] { return std::unique_ptr<Process>(std::make_unique<XferIp>()); });

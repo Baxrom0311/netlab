@@ -160,6 +160,11 @@ add_test(NAME netlab_wlan_pcf_determinism COMMAND netlab_wlan_pcf_tests "[pcf][d
 add_executable(netlab_wlan_11e_tests tests/test_wlan_11e.cpp)
 target_include_directories(netlab_wlan_11e_tests PRIVATE src)
 target_link_libraries(netlab_wlan_11e_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
+# The built network against the reference's, one pinned attribute set per finding (W67 on).
+add_executable(netlab_builder_fidelity_tests tests/test_builder_fidelity.cpp)
+target_include_directories(netlab_builder_fidelity_tests PRIVATE tests src)
+target_link_libraries(netlab_builder_fidelity_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
+add_test(NAME netlab_builder_fidelity_tests COMMAND netlab_builder_fidelity_tests)
 add_test(NAME netlab_wlan_11e_smoke COMMAND netlab_wlan_11e_tests "[w11e][smoke]")
 add_test(NAME netlab_wlan_11e_determinism COMMAND netlab_wlan_11e_tests "[w11e][determinism]")
 add_test(NAME netlab_wlan_11e_moving COMMAND netlab_wlan_11e_tests "[w11e][moving]")
