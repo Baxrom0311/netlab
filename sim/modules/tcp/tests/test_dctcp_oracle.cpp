@@ -275,8 +275,9 @@ std::string fingerprint(std::uint32_t partitions, std::uint32_t threads) {
 
 // The whole matrix, eleven runs against the one-partition one-thread run: ctest
 // netlab_tcp_dctcp_determinism_extended, label `extended`, so it runs in the Release leg of the
-// gates (sim/tools/dev/gates.sh), where it is cheap; under ASan it cost about 800 s of
-// netlab_tcp_cc_oracle. The smoke case below keeps the partitioned path in that entry.
+// gates (sim/tools/dev/gates.sh), where it is cheap; under ASan it took 290 s of
+// netlab_tcp_cc_oracle and the smoke case below, which keeps the partitioned path in that entry,
+// takes 41 s (measured 2027-01-02, GCC 15.2 Debug; modules/tcp/CMakeLists.txt).
 TEST_CASE("DCTCP: bit-identical at 1, 2 and 4 partitions and 1, 2, 4 and 8 threads", "[.dctcp-determinism-full]") {
     const std::string base = fingerprint(1, 1);
     REQUIRE(base.size() > 100000);
