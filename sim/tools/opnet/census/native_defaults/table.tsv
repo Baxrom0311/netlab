@@ -546,6 +546,6 @@ wlan_mac	Packet Reception-Power Threshold	double	-95					not mirrored: the .pr.m
 wlan_mac	Buffer Size	int	0					not mirrored: the .pr.m declares no such attribute
 wlan_mac	AP Beacon Interval	double	0.02					not mirrored: the .pr.m declares no such attribute
 wlan_mac	Max Receive Lifetime	double	0.5					not mirrored: the .pr.m declares no such attribute
-wlan_mac_interface	Destination Address	int	-1	Destination Address	integer	-2	Random	DIFFERS
+wlan_mac_interface	Destination Address	int	-2	Destination Address	integer	-2	Random	agrees
 wlan_mac_interface	Protocol Type	int	-1					not mirrored: the .pr.m declares no such attribute
 wlan_mac_interface	Type of Service	int	0	Type of Service	integer	0	Best Effort (0)	agrees
