@@ -10415,7 +10415,8 @@ should not spend it again.
   is symbolic; `type 4` stores the string directly at `+12`; `types 0` and `2` store a `u32` then a
   display string. Validated inside the same records against independently-known values before the
   Bpl was trusted: all 30 rows' `Frame Size`, `Lookahead Size`, `DSP Processing Ratio`,
-  `Coding Rate` and `Speech Activity Detection` come out matching our table, and every
+  `Coding Rate` and `Speech Activity Detection` come out matching our table (**not so for the two
+  G.723.1 `Coding Rate`s, which hold a symbol worth 5333.3333 and 6333.3333: finding W68**), and every
   `Codec Type` comes out matching the ITU/ETSI codec (PCM, ACELP for G.723.1 5.3K, MP-MLQ for
   6.3K, RPE-LTP for GSM FR, VSELP for GSM HR, LD-CELP for G.728, CS-ACELP for G.729 A). It was that
   `Codec Type` check that caught the field-order trap: grouping fields after `Name` instead of
