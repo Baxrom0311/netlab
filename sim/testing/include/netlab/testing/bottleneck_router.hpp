@@ -17,6 +17,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "netlab/process/kp.hpp"
 #include "netlab/process/process.hpp"
@@ -33,6 +34,16 @@ inline constexpr int kCe = 3;
 struct RouterCounters {
     std::atomic<std::uint64_t> drops{0};
     std::atomic<std::uint64_t> marks{0};
+    // Every frame a frames-mode port accepted, when `record_frames` is set before the run: when it
+    // arrived, when its transmission starts and whether it was marked CE. Written by the router's
+    // own partition only and read after the run (the DCTCP oracle comparison,
+    // tcp/tests/test_dctcp_oracle.cpp, measures the queue with it as its ns-3 twin does).
+    struct Frame {
+        SimTime arrival, start;
+        bool marked = false;
+    };
+    bool record_frames = false;
+    std::vector<Frame> frames;
 };
 
 struct Port {
@@ -108,7 +119,8 @@ private:
         const auto waiting = static_cast<int>(port.starts.size());
         packet::Ici ici = *in.ici;  // copy-on-write: the sender's ICI is not touched
         const bool ect = ici.get_int("Type of Service").value_or(0) == kEct0;
-        if (port.ecn_k > 0 && ect && waiting >= port.ecn_k) {
+        const bool mark = port.ecn_k > 0 && ect && waiting >= port.ecn_k;
+        if (mark) {
             (void)ici.set_int("congestion_experienced", 1);
             (void)ici.set_int("Type of Service", kCe);
             cfg_->counters->marks.fetch_add(1, std::memory_order_relaxed);
@@ -125,6 +137,7 @@ private:
             port.busy_until = start + SimTime::from_ps(bits * 1'000'000'000'000 / port.rate_bps);
             if (start > now) port.starts.push_back(start);
             extra = port.busy_until - now;
+            if (cfg_->counters->record_frames) cfg_->counters->frames.push_back({now, start, mark});
         }
         (void)op_ici_install(ici);
         if (extra > SimTime{})
