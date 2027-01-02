@@ -116,8 +116,11 @@ add_subdirectory(ui)
 # measure, which reads that executable's link line from build.ninja, runs nm over every archive on
 # it and runs the executable for the registry; in a tree built with only the targets above the
 # module archives were absent and the test failed in 0.2 s (`nm failed on .../libnetlab_arp.a`).
+# netlab_attr_sweep_tests (2027-01-02): netlab_validate_builder_guard (`extended`,
+# modules/validate/CMakeLists.txt) runs its hidden dump of every attribute the case builders set.
 add_custom_target(netlab-gates)
-add_dependencies(netlab-gates netlab-validate netlab_tcp_tests netlab_wlan_11e_tests netlab_device_coverage_tests)
+add_dependencies(netlab-gates netlab-validate netlab_tcp_tests netlab_wlan_11e_tests netlab_device_coverage_tests
+                 netlab_attr_sweep_tests)
 
 # START THE LONGEST TESTS FIRST (2026-12-23). A fresh build tree has no
 # Testing/Temporary/CTestCostData.txt, so `ctest -j` starts tests in the order they were added, and

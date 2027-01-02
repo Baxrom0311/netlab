@@ -161,6 +161,21 @@ add_test(NAME netlab_wlan_pcf_determinism COMMAND netlab_wlan_pcf_tests "[pcf][d
 add_executable(netlab_wlan_11e_tests tests/test_wlan_11e.cpp)
 target_include_directories(netlab_wlan_11e_tests PRIVATE src)
 target_link_libraries(netlab_wlan_11e_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
+# The builder guard's dump (tests/test_attr_sweep.cpp): every attribute each case's builder sets,
+# printed for sim/tools/opnet/probes/ntm_attr_check.py `sweep`. Hidden tag; the ctest that runs it
+# is netlab_validate_builder_guard below.
+add_executable(netlab_attr_sweep_tests tests/test_attr_sweep.cpp)
+target_include_directories(netlab_attr_sweep_tests PRIVATE tests src)
+target_link_libraries(netlab_attr_sweep_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
+# The builder guard: every attribute each case builder sets, held against the reference's network
+# and node models (sim/tools/opnet/probes/guard-sweep/run_guard.py). A value the two-way search
+# leaves unmatched and guard-sweep/classified.tsv does not account for fails it. It needs the
+# guard visit's copy of the op_models networks and the installation's example networks and process
+# models, and skips (77) on a machine without them. Label `extended`, so the Release gate runs it.
+add_test(NAME netlab_validate_builder_guard
+  COMMAND python3 -I ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/opnet/probes/guard-sweep/run_guard.py
+          $<TARGET_FILE:netlab_attr_sweep_tests>)
+set_tests_properties(netlab_validate_builder_guard PROPERTIES LABELS extended SKIP_RETURN_CODE 77)
 # The built network against the reference's, one pinned attribute set per finding (W67 on).
 add_executable(netlab_builder_fidelity_tests tests/test_builder_fidelity.cpp)
 target_include_directories(netlab_builder_fidelity_tests PRIVATE tests src)
