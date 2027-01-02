@@ -16,9 +16,11 @@
 #            ctest -LE "long|extended"
 #   release  GCC, CMAKE_BUILD_TYPE=Release, no extra flags. `ninja netlab-gates`, then
 #            ctest -L "long|agreement|extended", in a tree of <worktree> AND in a tree of
-#            <base-ref>; then the reports the long gates write are compared byte for byte and with
-#            sim/tools/opnet/validation_moves.py: the suite (141 statistics on 2027-01-01), the
-#            loaded coax case (10) and the PCF gate (21)
+#            <base-ref>. Then every report the long gates write (each *-report.json,
+#            *-report-*.json and *.ci in modules/validate) is compared byte for byte, and a report
+#            only one side has is named. sim/tools/opnet/validation_moves.py counts the statistics
+#            of the suite (141 on 2027-01-01), the loaded coax case (10) and the PCF gate (21); any
+#            other report gets its own leaf-level count of what differs, by name, apart from those
 #   clang    Clang, CMAKE_BUILD_TYPE=Release, the whole tree (so the optimised build under -Werror,
 #            which the tree sets), then ctest -LE "long|extended"
 #
@@ -283,11 +285,97 @@ disk_ok() {  # disk_ok <leg>
   if [ "$f" -lt "$MIN_GB" ]; then say "== $1  NOT RUN: $f GB free, below NL_MIN_FREE_GB=$MIN_GB"; fail; return 1; fi
 }
 
+# Every report a long gate writes into <tree>/modules/validate: each regular file directly in it
+# named *-report.json (collisions-report.json, wlan-pcf-report.json, rpg-self-similar-report.json...),
+# *-report-*.json (the suite's validation-report-<case>.json) or *.ci. By pattern, not by a list, so
+# a gate added later is compared too: until
+# 2027-01-02 this copied a fixed set (validation-report-*, collisions-report.json,
+# wlan-pcf-report.json), and a report under any other name was neither compared nor counted.
 keep_reports() {  # keep_reports <tree> <dir>
   mkdir -p "$2"
   local v=$1/modules/validate f
-  for f in "$v"/validation-report-*.json "$v"/validation-report-*.ci "$v/collisions-report.json" "$v/wlan-pcf-report.json"; do
-    [ -f "$f" ] && cp -a "$f" "$2/"
+  for f in "$v"/*-report.json "$v"/*-report-*.json "$v"/*.ci; do
+    [ -f "$f" ] && [ ! -L "$f" ] && cp -a "$f" "$2/"
+  done
+}
+
+# Leaf-level difference of two JSON files: how many leaves (numbers, strings, booleans, nulls, by
+# their path) the two hold, how many differ, how many only one side has. Exact comparison: the
+# reports come from a deterministic simulator. Prints "<leaves> <differ> <only base> <only tip>".
+json_leaf_diff() {  # json_leaf_diff <base json> <tip json>
+  python3 -I -c '
+import json, sys
+def leaves(o, p, out):
+    if isinstance(o, dict):
+        for k, v in o.items(): leaves(v, p + "/" + str(k), out)
+    elif isinstance(o, list):
+        for i, v in enumerate(o): leaves(v, p + "/" + str(i), out)
+    else:
+        out[p] = o
+try:
+    a, b = {}, {}
+    leaves(json.load(open(sys.argv[1])), "", a); leaves(json.load(open(sys.argv[2])), "", b)
+except Exception as e:
+    print("unreadable", type(e).__name__); sys.exit(0)
+ka, kb = set(a), set(b)
+print(len(ka | kb), sum(1 for k in ka & kb if a[k] != b[k] or type(a[k]) is not type(b[k])), len(ka - kb), len(kb - ka))
+' "$1" "$2"
+}
+
+# The comparison of two report directories. Sets CMP_OK=0 when anything needs reading.
+#  - every file: byte for byte; a file one side only has is named;
+#  - the suite (validation-report-*.json), the coax gate (collisions-report.json) and the PCF gate
+#    (wlan-pcf-report.json): validation_moves.py's statistics, the 141, 10 and 21 of 2027-01-01;
+#  - every other *-report.json: its leaf-level difference, reported by name and not added to those.
+compare_reports() {  # compare_reports <base dir> <tip dir>
+  local B=$1 T=$2 f
+  CMP_OK=1
+  if [ ! -d "$B" ] || [ ! -d "$T" ]; then say "   reports: not compared, a side has none"; CMP_OK=0; return; fi
+  local same=0 differ=0 only=0
+  local -a differing=() onesided=()
+  for f in $( (cd "$B" && ls; cd "$T" && ls) | sort -u); do
+    if [ ! -f "$B/$f" ]; then echo "ONLY_TIP $f"; only=$((only+1)); onesided+=("tip only: $f")
+    elif [ ! -f "$T/$f" ]; then echo "ONLY_BASE $f"; only=$((only+1)); onesided+=("base only: $f")
+    elif cmp -s "$B/$f" "$T/$f"; then echo "same $f"; same=$((same+1))
+    else echo "DIFFER $f"; differ=$((differ+1)); differing+=("$f"); fi
+  done > "$OUT/release-bytes.txt"
+  say "   reports: $same byte-identical, $differ differ, $only on one side only (release-bytes.txt)"
+  for f in "${onesided[@]}"; do say "   one side only: $f"; done
+  for f in "${differing[@]}"; do say "   bytes differ: $f"; done
+  [ $((differ + only)) -gt 0 ] && CMP_OK=0
+  local mv=$WT/sim/tools/opnet/validation_moves.py
+  if ls "$B"/validation-report-*.json >/dev/null 2>&1 && ls "$T"/validation-report-*.json >/dev/null 2>&1; then
+    python3 -I "$mv" "$B" "$T" --all > "$OUT/release-moves-suite.txt" 2>&1
+  fi
+  [ -f "$B/collisions-report.json" ] && [ -f "$T/collisions-report.json" ] &&
+    python3 -I "$mv" "$B/collisions-report.json" "$T/collisions-report.json" --all > "$OUT/release-moves-collisions.txt" 2>&1
+  [ -f "$B/wlan-pcf-report.json" ] && [ -f "$T/wlan-pcf-report.json" ] &&
+    python3 -I "$mv" "$B/wlan-pcf-report.json" "$T/wlan-pcf-report.json" --all > "$OUT/release-moves-pcf.txt" 2>&1
+  local what line n
+  for what in suite collisions pcf; do
+    if [ -f "$OUT/release-moves-$what.txt" ]; then
+      line=$(grep -m1 'statistics moved of' "$OUT/release-moves-$what.txt")
+      say "   moved ($what): ${line:-no count line, see release-moves-$what.txt}"
+      n=$(sed -n 's/^\([0-9]*\) statistics moved of.*/\1/p' <<< "$line")
+      { [ -z "$n" ] || [ "$n" != 0 ]; } && CMP_OK=0
+    else
+      say "   moved ($what): not compared, a side wrote no report"; CMP_OK=0
+    fi
+  done
+  local name r
+  for f in "$T"/*-report.json "$T"/*-report-*.json; do
+    [ -f "$f" ] || continue
+    name=${f##*/}
+    case "$name" in validation-report-*.json|collisions-report.json|wlan-pcf-report.json) continue ;; esac
+    [ -f "$B/$name" ] || continue  # named above as one-sided
+    r=$(json_leaf_diff "$B/$name" "$f")
+    # shellcheck disable=SC2086
+    set -- $r
+    if [ "$1" = unreadable ]; then say "   other report $name: not read as JSON ($2)"; CMP_OK=0
+    else
+      say "   other report $name: $1 leaves, $2 differ, $3 base only, $4 tip only"
+      [ $(( $2 + $3 + $4 )) -gt 0 ] && CMP_OK=0
+    fi
   done
 }
 
@@ -342,47 +430,26 @@ release_leg() {
       git -C "$WT" worktree remove --force "$BASE_WT" >/dev/null 2>&1; rm -rf "$BASE_WT"; BASE_WT=""
     fi
   done
-  # The comparison: bytes, then what moved.
-  local B=$OUT/base-reports T=$OUT/tip-reports cmpok=1
-  if [ -d "$B" ] && [ -d "$T" ]; then
-    local same=0 differ=0 only=0 f
-    for f in $( (cd "$B" && ls; cd "$T" && ls) | sort -u); do
-      if [ ! -f "$B/$f" ] || [ ! -f "$T/$f" ]; then echo "ONLY_ONE_SIDE $f"; only=$((only+1))
-      elif cmp -s "$B/$f" "$T/$f"; then echo "same $f"; same=$((same+1))
-      else echo "DIFFER $f"; differ=$((differ+1)); fi
-    done > "$OUT/release-bytes.txt"
-    say "   reports: $same byte-identical, $differ differ, $only on one side only (release-bytes.txt)"
-    [ $((differ + only)) -gt 0 ] && cmpok=0
-    local mv=$WT/sim/tools/opnet/validation_moves.py
-    if ls "$B"/validation-report-*.json >/dev/null 2>&1 && ls "$T"/validation-report-*.json >/dev/null 2>&1; then
-      python3 -I "$mv" "$B" "$T" --all > "$OUT/release-moves-suite.txt" 2>&1
-    fi
-    [ -f "$B/collisions-report.json" ] && [ -f "$T/collisions-report.json" ] &&
-      python3 -I "$mv" "$B/collisions-report.json" "$T/collisions-report.json" --all > "$OUT/release-moves-collisions.txt" 2>&1
-    [ -f "$B/wlan-pcf-report.json" ] && [ -f "$T/wlan-pcf-report.json" ] &&
-      python3 -I "$mv" "$B/wlan-pcf-report.json" "$T/wlan-pcf-report.json" --all > "$OUT/release-moves-pcf.txt" 2>&1
-    local what line n
-    for what in suite collisions pcf; do
-      if [ -f "$OUT/release-moves-$what.txt" ]; then
-        line=$(grep -m1 'statistics moved of' "$OUT/release-moves-$what.txt")
-        say "   moved ($what): ${line:-no count line, see release-moves-$what.txt}"
-        n=$(sed -n 's/^\([0-9]*\) statistics moved of.*/\1/p' <<< "$line")
-        { [ -z "$n" ] || [ "$n" != 0 ]; } && cmpok=0
-      else
-        say "   moved ($what): not compared, a side wrote no report"; cmpok=0
-      fi
-    done
-  else
-    say "   reports: not compared, a side has none"; cmpok=0
-  fi
+  compare_reports "$OUT/base-reports" "$OUT/tip-reports"
   if [ $ok = 1 ]; then
-    if [ $cmpok = 1 ]; then say "   release: PASS, nothing moved"
+    if [ $CMP_OK = 1 ]; then say "   release: PASS, nothing moved"
     else say "   release: PASS, and the comparison needs reading (above)"; [ $RESULT = 0 ] && RESULT=4; fi
   else
     say "   release: FAIL"; fail
   fi
 }
 
+# For its test only: GATES_TEST_REPORTS="<base tree>:<tip tree>" collects and compares the reports of
+# two trees that already exist (each with modules/validate/), exactly as the release leg does after
+# its two ctest runs, and exits with what the leg's comparison would give (0, or 4). Nothing built.
+if [ -n "${GATES_TEST_REPORTS:-}" ]; then
+  say "== release comparison only (GATES_TEST_REPORTS): ${GATES_TEST_REPORTS%%:*} against ${GATES_TEST_REPORTS#*:}"
+  keep_reports "${GATES_TEST_REPORTS%%:*}" "$OUT/base-reports"
+  keep_reports "${GATES_TEST_REPORTS#*:}" "$OUT/tip-reports"
+  compare_reports "$OUT/base-reports" "$OUT/tip-reports"
+  if [ $CMP_OK = 1 ]; then say "result: PASS (exit 0)"; RESULT=0; else say "result: PASS, release comparison to read (exit 4)"; RESULT=4; fi
+  cat "$S"; exit $RESULT
+fi
 if [ -f "$PRECHECK" ]; then
   t0=$(now)
   nice bash "$PRECHECK" "$WT" "$BASE_SHA" > "$OUT/precheck.log" 2>&1
