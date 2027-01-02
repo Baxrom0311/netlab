@@ -57,12 +57,27 @@ std::string confinement_note(std::uint32_t requested, std::uint32_t used_without
     std::string out = "--partitions " + std::to_string(requested) + " gives " + std::to_string(used_with) +
                       (used_with == 1 ? " partition" : " partitions") + " (" + std::to_string(used_without) +
                       " without confinement): ";
+    // A constraint is named when it joined groups that neither the other rules nor a constraint
+    // named before it had joined. Constraints on one model are taken first, so that a node set one
+    // model's constraint joins is named by that model, and a constraint on an object several
+    // models share is named only where it joined two different ones (sim/docs/process.md 8.3b).
+    Roots named(base_group.size());
+    for (std::size_t i = 0; i < base_group.size(); ++i)
+        if (base_group[i] < base_group.size()) named.join(i, base_group[i]);
+    std::vector<const ConfinementJoin*> order;
+    for (const ConfinementJoin& j : groups.joins)
+        if (j.constraint->models.size() == 1) order.push_back(&j);
+    for (const ConfinementJoin& j : groups.joins)
+        if (j.constraint->models.size() != 1) order.push_back(&j);
     bool first = true;
-    for (const ConfinementJoin& j : groups.joins) {
+    for (const ConfinementJoin* jp : order) {
+        const ConfinementJoin& j = *jp;
         std::set<std::size_t> spans;
         for (const std::size_t i : j.nodes)
-            if (i < base_group.size()) spans.insert(base_group[i]);
-        if (spans.size() < 2) continue;  // it joined nothing the other rules had not joined already
+            if (i < base_group.size()) spans.insert(named.find(i));
+        if (spans.size() < 2) continue;  // it joined nothing not joined already
+        for (const std::size_t i : j.nodes)
+            if (i < base_group.size()) named.join(*spans.begin(), i);
         if (!first) out += "; ";
         first = false;
         out += j.constraint->what + ", so ";

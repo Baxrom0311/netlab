@@ -250,6 +250,24 @@ model::Model confined_model() {
     return m;
 }
 
+// The same graph with dB's dist_source replaced by the reference's simple_jammer_source on jB:
+// two DIFFERENT models that share one C object, oms_dist_support.ex.c's distribution-handle cache
+// (refport/src/ref_shared_state.inc; sim/docs/process.md 8.3b). The jammer starts at 10 s, after
+// the run.
+model::Model shared_object_model() {
+    model::Model m = confined_model();
+    m.name = "shared-object";
+    model::NodeModel jam;
+    jam.name = "jam_node";
+    jam.modules.push_back(model::Module{"jam", model::ModuleKind::Processor, "simple_jammer_source", {}});
+    m.node_models.push_back(jam);
+    model::ProcessModel p;
+    p.name = "simple_jammer_source";
+    m.process_models.push_back(p);
+    m.nodes.back() = model::Node{"jB", "", "jam_node", 0, 0, {}};
+    return m;
+}
+
 }  // namespace
 
 TEST_CASE("a confined model runs partitioned and a run given fewer partitions than asked says why") {
@@ -280,5 +298,28 @@ TEST_CASE("a confined model runs partitioned and a run given fewer partitions th
                         "network-wide state in file-scope variables, so dA and dB share one partition\n") !=
           std::string::npos);
     // Said once.
+    CHECK(four.err.find("netlab: note:") == four.err.rfind("netlab: note:"));
+}
+
+TEST_CASE("two models that share an object run partitioned in one partition, and the note names the object") {
+    // Until 2027-01-01 the partitioner dealt dA and jB apart at --partitions 4, and refport refused
+    // the run before it began (src/ref_shared_state.cpp). refport now registers the shared object
+    // as a constraint, so the two share a partition and the note names the object.
+    TempDir tmp("e2e_shared_object");
+    const auto model_path = (tmp / "shared.nlm").string();
+    {
+        const auto w = model::write_file(shared_object_model(), model_path);
+        INFO((w ? std::string() : w.error().to_string()));
+        REQUIRE(w.has_value());
+    }
+    const auto supp = tmp / "lsan.supp";
+    { std::ofstream(supp) << "leak:dist_source_sv_init\nleak:simple_jammer_source\n"; }
+    const std::string env = "LSAN_OPTIONS=" + shell_quote("suppressions=" + supp.string() + ":print_suppressions=0");
+    const auto four = exec_netlab({"run", model_path, "--partitions", "4", "--out", (tmp / "r4").string()}, tmp, env);
+    CAPTURE(four.out, four.err);
+    CHECK(four.code == 0);
+    CHECK(four.err.find("netlab: note: --partitions 4 gives 3 partitions (4 without confinement): "
+                        "oms_dist_support.ex.c:known_dist_handle_mapping is one C object shared by 27 models, so dA "
+                        "and jB share one partition\n") != std::string::npos);
     CHECK(four.err.find("netlab: note:") == four.err.rfind("netlab: note:"));
 }

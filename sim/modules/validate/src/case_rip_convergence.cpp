@@ -24,6 +24,10 @@
 namespace netlab::validate {
 namespace {
 
+// The reference router's own `Datagram Forwarding Rate` (finding W67): the double
+// 40 e8 6a 00 00 00 00 00 that follows the attribute's name in `slip8_gtwy_adv.nd.m`.
+constexpr double kRouterForwardingPps = 50000.0;
+
 // ---- the shape of the topology -----------------------------------------------------------------
 // R routers r0..r(R-1) in a line. Link k (1-based, k = 1..R-1) joins r(k-1) and r(k) and carries
 // the prefix 192.0.(k-1).0/24 - the reference numbers its links from zero, see dotted() below;
@@ -329,7 +333,12 @@ Result<RunOutcome> run_rip_convergence(const RunRequest& rq) {
         if (i >= 1) ipcfg.interfaces.push_back(rip_iface("IF0", dotted(i, 2), 24));
         if (i + 1 <= routers - 1) ipcfg.interfaces.push_back(rip_iface("IF1", dotted(i + 1, 1), 24));
         ipcfg.loopbacks.push_back(ip::default_loopback());
-        ipcfg.processing.forwarding_rate = -1;  // Efficiency Mode: no CPU delay
+        // Finding W67: `slip8_gtwy_adv.nd.m` promotes Central Processing at 50000 packets/s and
+        // the scenario leaves it, so every datagram a reference router takes in waits 20 us for
+        // its CPU. Until W67 this was -1, Efficiency Mode.
+        ipcfg.processing.scheme = ip::ProcessingScheme::Central;
+        ipcfg.processing.forwarding_rate = kRouterForwardingPps;
+        ipcfg.processing.rate_in_packets = true;
         ipcfg.multipath_threshold = -1;
 
         rip::RipConfig ripcfg;
