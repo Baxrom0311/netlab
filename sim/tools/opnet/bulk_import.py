@@ -322,12 +322,21 @@ PORTED_ELSEWHERE_PREFIXES = ('ams_',)
 PORTED_ELSEWHERE = frozenset('igrp hsrp hsrp_group rrp_mgr frms_frad_mgr_v2 frms_fr_ipif_v3'.split())
 
 
-# Models that pass on the tree measured but are left for the next landing, by name and why: they
-# first passed on the merge with main #330 (the ATM models it brought complete their closures),
-# after this landing had been verified, and taking them in would change what was verified.
+# Models that pass on the tree measured but are left for a later landing, by name and why.
+# docsis_standalone_cm and pnni_rte stood here from the merge with main #330 (the ATM models it
+# brought completed their closures) "for the next landing"; the fourth landing (2027-01-02) takes
+# them. pnni_rte is the child hand-ported ams_atm_rte creates by name in Fast-Mode PNNI
+# (ref/src/ams_atm_rte.pr.c:304); until it landed that create aborted the run, and no case or
+# test selects Fast-Mode PNNI (`ATM Dynamic Routing Protocol` 2) with an ATM switch in it.
 DEFERRED = {
-    'docsis_standalone_cm': 'first passes on the merge with #330, after this landing was verified: the next landing',
-    'pnni_rte': 'first passes on the merge with #330 (its closure is the ATM models #330 brought): the next landing',
+    # Passes alone only because the harness's one module has no transmitter (NO_TRANSMITTER_ALONE):
+    # ovis_anim_dump.pr.c:301-323 registers its animation on every transmitter channel without asking
+    # whether the visualization is on, and in a network with one it stops at the refused
+    # Ovis_*_Transmitter_Animation_Enable. Landed, a scenario that merely contains the utility would
+    # end there. Left out of the fourth landing (2027-01-02) for that reason.
+    'ovis_anim_dump': 'passes alone only with no transmitter in the network (ovis_anim_dump.pr.c:301-323): in one with a '
+                      'transmitter it stops at the refused Ovis_*_Transmitter_Animation_Enable, so landing it would stop '
+                      'any scenario that contains the utility',
 }
 # Six first passed on the merge with #346 (sim/ip-support, whose IP support cycle was their only
 # cause). The second landing (2026-12-30) takes ip_attribute_definer and qos_attribute_definer;
@@ -2438,6 +2447,7 @@ def write_landed_cpp(models, rows, uni):
            '// (tests/test_bulk_smoke.cpp): nothing here or there asserts what it does.',
            '',
            '#include <array>', '#include <memory>', '#include <string>', '#include <string_view>', '#include <vector>', '',
+           '#include "ref_shared_state.hpp"',
            '#include "netlab/process/module.hpp"', '#include "netlab/refport/bulk_models.hpp"',
            '#include "netlab/refport/ref_process.hpp"', '#include "ref_prm_defaults.hpp"', '', 'extern "C" {']
     meta = {}
@@ -2526,6 +2536,10 @@ def write_landed_cpp(models, rows, uni):
     out.append('}')
     out.append('')
     out.append('process::KpStatus register_bulk_models(process::ProcessModelRegistry& reg) {')
+    # #423 (sim/refport-shared-static-groups) added these two lines to the generated file by hand;
+    # the fourth landing's regeneration dropped them, so the writer carries them (2027-01-02).
+    out.append('    // The cross-model half of finding K50 (src/ref_shared_state.cpp); idempotent.')
+    out.append('    if (auto r = shared_state_register(reg); !r) return r;')
     out.append('    process::KpStatus first_failure{};')
     out.append('    for (const RefModel* m : kAll) {')
     out.append('        auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });')

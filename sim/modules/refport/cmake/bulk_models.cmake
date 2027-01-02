@@ -16,6 +16,7 @@ target_sources(netlab_refport PRIVATE
   ref/src/docsis_cmts_usg.pr.c
   ref/src/docsis_gw.ex.c
   ref/src/docsis_msg_support.ex.c
+  ref/src/docsis_standalone_cm.pr.c
   ref/src/docsis_support.ex.c
   ref/src/fc_mac.pr.c
   ref/src/fc_supp.ex.c
@@ -31,6 +32,13 @@ target_sources(netlab_refport PRIVATE
   ref/src/oms_buffer_bgutil.ex.c
   ref/src/oms_mux_demux_mac_interface.pr.c
   ref/src/oms_wireless_support.ex.c
+  ref/src/ovis_anim_comm_graph.pr.c
+  ref/src/ovis_anim_comm_lines.pr.c
+  ref/src/ovis_anim_ospfv3_manet.pr.c
+  ref/src/ovis_anim_ospfv3_manet_support.ex.c
+  ref/src/ovis_anim_radio_signal.pr.c
+  ref/src/ovis_anim_rxgroup.pr.c
+  ref/src/pnni_rte.pr.c
   ref/src/qos_attribute_definer.pr.c
   ref/src/random_mobility_mgr.pr.c
   ref/src/random_waypoint.pr.c
@@ -135,6 +143,39 @@ set_source_files_properties(ref/src/ip_pim_sm_support.ex.c
 set_source_files_properties(ref/src/oms_mux_demux_mac_interface.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>;$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
+# ref/src/ovis_anim_ospfv3_manet.pr.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
+#   -Wpointer-to-int-cast, 3 sites, first at ovis_anim_ospfv3_manet.pr.c:267
+#   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
+#   -Wvoid-pointer-to-int-cast, 2 sites, first at ovis_anim_ospfv3_manet.pr.c:277
+set_source_files_properties(ref/src/ovis_anim_ospfv3_manet.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-pointer-to-int-cast>;$<$<C_COMPILER_ID:Clang>:-Wno-void-pointer-to-int-cast>")
+# ref/src/ovis_anim_ospfv3_manet_support.ex.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
+#   -Wpointer-to-int-cast, 1 site, first at ovis_anim_ospfv3_manet_support.ex.c:93
+#   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
+#   -Wvoid-pointer-to-int-cast, 1 site, first at ovis_anim_ospfv3_manet_support.ex.c:98
+set_source_files_properties(ref/src/ovis_anim_ospfv3_manet_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-pointer-to-int-cast>;$<$<C_COMPILER_ID:Clang>:-Wno-void-pointer-to-int-cast>")
+# ref/src/ovis_anim_rxgroup.pr.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
+#   -Wint-to-pointer-cast, 2 sites, first at ovis_anim_rxgroup.pr.c:113
+#   -Wpointer-to-int-cast, 2 sites, first at ovis_anim_rxgroup.pr.c:112
+#   -Wshadow, 1 site, first at ovis_anim_rxgroup.pr.c:92
+#   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
+#   -Wint-to-void-pointer-cast, 2 sites, first at ovis_anim_rxgroup.pr.c:123
+#   -Wvoid-pointer-to-int-cast, 2 sites, first at ovis_anim_rxgroup.pr.c:122
+set_source_files_properties(ref/src/ovis_anim_rxgroup.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-int-to-pointer-cast>;$<$<C_COMPILER_ID:GNU>:-Wno-pointer-to-int-cast>;-Wno-shadow;$<$<C_COMPILER_ID:Clang>:-Wno-int-to-void-pointer-cast>;$<$<C_COMPILER_ID:Clang>:-Wno-void-pointer-to-int-cast>")
+# ref/src/pnni_rte.pr.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
+#   -Wenum-compare, 1 site, first at pnni_rte.pr.c:2255
+#   -Wformat, 1 site, first at pnni_rte.pr.c:587
+#   -Wformat-overflow, 3 sites, first at pnni_rte.pr.c:2524
+#   and GCC at the Release level alone (measured by bulk_import.py land, gcc -O3 -DNDEBUG, same flags):
+#   -Wmaybe-uninitialized, 1 site, first at pnni_rte.pr.c:3820
+set_source_files_properties(ref/src/pnni_rte.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-enum-compare;-Wno-format;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
 # ref/src/random_waypoint.pr.c -- beyond the relaxation:
 #   and GCC at the Release level alone (measured by bulk_import.py land, gcc -O3 -DNDEBUG, same flags):
 #   -Wmaybe-uninitialized, 3 sites, first at random_waypoint.pr.c:274
@@ -236,6 +277,7 @@ set_source_files_properties(
   ref/src/csma_ca.pr.c
   ref/src/docsis_cmts_usg.pr.c
   ref/src/docsis_msg_support.ex.c
+  ref/src/docsis_standalone_cm.pr.c
   ref/src/docsis_support.ex.c
   ref/src/fc_mac.pr.c
   ref/src/fddi_ring_out_proc.pr.c
@@ -246,6 +288,9 @@ set_source_files_properties(
   ref/src/mobility_support.ex.c
   ref/src/oms_buffer_bgutil.ex.c
   ref/src/oms_wireless_support.ex.c
+  ref/src/ovis_anim_comm_graph.pr.c
+  ref/src/ovis_anim_comm_lines.pr.c
+  ref/src/ovis_anim_radio_signal.pr.c
   ref/src/qos_attribute_definer.pr.c
   ref/src/random_mobility_mgr.pr.c
   ref/src/starburst_sink.pr.c
