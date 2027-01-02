@@ -5539,6 +5539,46 @@ should not spend it again.
   link's serialisation), and its traffic sums count packets, not instants. Debug ASan/UBSan (139
   tests) and Clang 21.1.8 passed.
 
+### W68 — the two G.723.1 coding rates were 5300 and 6300, and every encoder's Ie was unknown
+
+- **Module:** apps (the Application Config voice encoder table)
+- **Status:** closed 2027-01-02, VERIFIED -- both sides read by hand: the reference's bytes below,
+  and ours in `all_encoder_schemes()`. Found by the builder guard
+  (`sim/tools/opnet/probes/ntm_attr_check.py` `sweep`, 2027-01-02), which reads the table's rows
+  with their symbols expanded.
+- **Reference:** `application_config.pr.m`, attribute `Voice Encoder Schemes`, symbol `All Schemes`,
+  the flat 30-row copy P10 describes. **Coding Rate:** the two G.723.1 rows do not hold a number;
+  they name the symbol `5.3 Kbps` (at byte 164303 for `G.723.1 5.3K`) or `6.3 Kbps`, and the
+  attribute's symbol map gives them `40 b4 d5 55 53 26 17 c2` = 5333.3333 (byte 181602) and
+  `40 b8 bd 55 53 26 17 c2` = 6333.3333 (byte 181634), which is 160 and 190 bits a 30 ms frame.
+  **Equipment Impairment Factor (Ie):** each row's slot is the attribute's
+  name followed by `00000000 00000000 0000000a` and a big-endian integer. Fifteen rows carry a
+  number: 19 at byte 164423 (`G.723.1 5.3K`), 15 at 165417 (`G.723.1 6.3K`), 15 at 165951
+  (`G.723.1 6.3K (silence)`), 20 at 166461 (`GSM FR`), 5 at 167441 (`GSM EFR`), 23 at 168411
+  (`GSM HR`), 50 at 169388 (`G.726 16K`), 25 at 170369 (`G.726 24K`), 7 at 171350 (`G.726 32K`),
+  2 at 172331 (`G.726 40K`), 20 at 173318 (`G.728 12.8K`), 7 at 174307 (`G.728 16K`), 10 at
+  175290 (`G.729 A`), 11 at 175817 (`G.729 A (silence)`), 10 at 176326 (`IS-641`). The other
+  fifteen hold -1, the symbol `unknown`. The values are taken verbatim from these bytes, not
+  from ITU-T G.113's tables.
+- **Ours:** `sim/modules/apps/src/config.cpp` (`all_encoder_schemes()`, `kIe`), pinned by
+  `sim/modules/apps/tests/test_config.cpp` ("W68: every encoder row's coding rate and Ie are the
+  reference table's", all 30 rows).
+- **What differs:** nothing since the fix (2027-01-02). Until then the G.723.1 rows had 5300 and
+  6300 bit/s, the labels read as numbers, and every row's Ie was -1.
+- **Observable:** the coding rate is read by the voice application: a frame's speech payload is
+  frame size x coding rate / 8, so a G.723.1 frame was 19.875 or 23.625 bytes here and is 20 or
+  23.75 now (to 1e-6), as in the reference. Ie is parsed, written back and shown, and read by
+  nothing that computes: our MOS takes its equipment impairment from the environment's
+  `g1`-`g3` (`sim/modules/apps/src/media.cpp`), not from this column. No validation case runs voice, and
+  the change moves none, measured: `sim/tools/dev/gates.sh` at `d2fea604` against main `b784fcf9` (Release GCC 15.2, 2027-01-02) found the suite's 22 reports byte-identical and 0 of 141 statistics moved; Debug ASan/UBSan (140 tests) and Clang 21.1.8 (140) passed.
+- **Red first:** with the test and not the fix, 20 assertions failed, 15 Ie values (`-1 == 19`
+  and so on) and 5 involving the two rates (`5300 == 5333.3333`); with the fix, 401 assertions in
+  11 cases pass (`[config]`, Release GCC 15.2, 2027-01-02). The test that had pinned
+  `coding_rate == 5300` now pins 5333.3333.
+- **A correction to P10.** P10's row-layout note says every row's `Coding Rate` "came out matching
+  our table". For the two G.723.1 rows it did not: their field holds a symbol, and the symbol's
+  value is not 5300 or 6300. That part of P10 was wrong; the rest of its reading stands.
+
 ### W69 — udp-app-throughput's inter-repetition times were the row default, not the scenario's `constant (0)`
 
 - **Module:** validate (the udp-app-throughput builder)
@@ -10375,7 +10415,8 @@ should not spend it again.
   is symbolic; `type 4` stores the string directly at `+12`; `types 0` and `2` store a `u32` then a
   display string. Validated inside the same records against independently-known values before the
   Bpl was trusted: all 30 rows' `Frame Size`, `Lookahead Size`, `DSP Processing Ratio`,
-  `Coding Rate` and `Speech Activity Detection` come out matching our table, and every
+  `Coding Rate` and `Speech Activity Detection` come out matching our table (**not so for the two
+  G.723.1 `Coding Rate`s, which hold a symbol worth 5333.3333 and 6333.3333: finding W68**), and every
   `Codec Type` comes out matching the ITU/ETSI codec (PCM, ACELP for G.723.1 5.3K, MP-MLQ for
   6.3K, RPE-LTP for GSM FR, VSELP for GSM HR, LD-CELP for G.728, CS-ACELP for G.729 A). It was that
   `Codec Type` check that caught the field-order trap: grouping fields after `Name` instead of
