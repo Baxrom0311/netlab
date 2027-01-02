@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 112
+    open findings: 111
 
 ## Settled by a reading, and NOT a finding
 
@@ -17280,28 +17280,28 @@ should not spend it again.
   includes `prg_mapping.h` first, as `fc_rtebrowse_supp.ex.c` does.
 - **Tests:** `netlab_refport_tests` `[k243]`, `netlab_refport_flow_gate`.
 
-### K244 — `gna_http_sess_info`'s `pkt_id` is a 32-bit integer here and a double in the reference
+### K244 — `gna_http_sess_info`'s `pkt_id` was a 32-bit integer here and a double in the reference
 
 - **Module:** apps (`sim/modules/apps/src/common.cpp`); found 2027-01-01 by
   `netlab_format_agreement_tests` `[k241]`, which compares every declared ICI attribute's kind with
   the reference's format file
-- **Status:** open 2027-01-01, VERIFIED BY RUNNING IT for the kind (the test reports it); no effect
-  on a result today, by reading: nothing of ours writes or reads the attribute
+- **Status:** closed 2027-01-02 by `sim/k244-pkt-id`, VERIFIED BY RUNNING IT -- the K244 test fails
+  on main `32db37f3` (the double is refused) and passes with `pkt_id` declared a double
 - **Reference:** `applications/gna_http_cli.pr.c:867` sets `pkt_id` to the cache packet id
   (`op_ici_attr_set (mgr_ici_ptr, "pkt_id", rcvd_cache_packet_id)`), and
-  `applications/gna_http_sess_info.ic.m` declares it `double`
+  `applications/gna_http_sess_info.ic.m` declares it `double` with no default
   (`sim/tools/opnet/ici_reference_defaults.tsv`).
-- **Ours:** `sim/modules/apps/src/common.cpp:185` declares `FieldDef::int_("pkt_id", 32)`. The
-  HTTP client (`sim/modules/apps/src/http.cpp:188-215`) writes `server_index`, `session_key` and
-  `http_command` and never `pkt_id`: it does not model the reference's cache path, the one writer.
-- **What differs:** the kind. A value of 2^31 or more, which the reference's double holds exactly
-  up to 2^53, would not fit ours.
-- **Observable:** none today. If the cache path is modelled, a cache packet id past 2^31 - 1 would
-  wrap or be refused here where the reference carries it.
-- **Tests:** `netlab_format_agreement_tests` `[k241]`, where it is pinned by this id in
-  `kind_is_an_open_finding()` and fails once it agrees without the pin removed. To close: declare it
-  a double (a one-line change in `sim/modules/apps/src/common.cpp`), red first with a value past
-  2^31 that must round-trip.
+- **Ours:** `sim/modules/apps/src/common.cpp` declares `FieldDef::real("pkt_id")`, with no default,
+  as the file does; until 2027-01-02 it was `FieldDef::int_("pkt_id", 32)`. The HTTP client
+  (`sim/modules/apps/src/http.cpp`) writes `server_index`, `session_key` and `http_command` and
+  never `pkt_id`: it does not model the reference's cache path, the one writer.
+- **What differs:** nothing, now. Before, the attribute refused a double and any value past
+  2^31 - 1, which the reference's double holds exactly up to 2^53.
+- **Observable:** none on a result, then or now: nothing of ours wrote or read the attribute. What
+  the fix makes possible is the cache path: an id past 2^31 now round-trips.
+- **Tests:** `netlab_apps_tests` `[k244]` (`tests/test_http.cpp`: 2^31 + 5 set as a double reads
+  back exactly); `netlab_format_agreement_tests` `[k241]`, which no longer pins it
+  (`kind_is_an_open_finding()` is empty).
 
 ### K245 — five ICI attributes the reference declares as a pointer to a struct carry the value here
 
