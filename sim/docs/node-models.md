@@ -880,25 +880,25 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **192** |
+| process models in the registry | **199** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **252** |
-| **D2** buildable today | **244** |
+| **D1** model-complete | **257** |
+| **D2** buildable today | **249** |
 | ...of which with transceivers, each run through the kernel by the D3 case | 217, holding 3609 / 3609 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
-| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 18, through 28 models |
+| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 23, through 35 models |
 | model-complete and refused by name | 8 |
 | partially covered | 122 |
-| no model at all | 27 |
-| exactly one model short | 57 |
-| ...of which D2 the moment that model lands | 35 |
-| ...of which transceiver-free | **17** |
+| no model at all | 22 |
+| exactly one model short | 53 |
+| ...of which D2 the moment that model lands | 30 |
+| ...of which transceiver-free | **12** |
 
 Refused by name although model-complete: `CS_uBR7223_docsis2_slip_gtwy_adv`,
 `CS_uBR7246_docsis4_slip2_gtwy_adv`, `comm_station_adv`, `docsis2_slip8_gtwy_adv`,
 `docsis_cmts_server_adv`, `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One model short,
 by the model, where it would complete more than one device (devices/of which D2 at once): `tdma_mac`
-7/0, `wimax_mac` 7/0, `frms_frad_mgr_v2` 3/3, `smart_mac` 3/0, `srp_mac_v2` 3/3, `docsis_cm` 2/0,
+7/0, `wimax_mac` 7/0, `docsis_cm` 3/0, `frms_frad_mgr_v2` 3/3, `smart_mac` 3/0, `srp_mac_v2` 3/3,
 `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2. The registry's names, every D1 device and each refusal's
 reason are in `sim/modules/model/tests/census.expected`.
 

@@ -818,6 +818,28 @@ mobility_support.ex.c
 random_mobility_mgr.pr.c       conditional-uninitialized=4
 random_waypoint.pr.c           conditional-uninitialized=4
 
+# The bulk import (sim/tools/opnet/bulk_import.py land, 2027-01-02, Ubuntu clang version 21.1.8 (6ubuntu1)): the files it took in for
+# 802_15_4_mac, acb_fifo_ms, acp_fifo, cisco_aironet, cloud_encap, comm_station, csma_ca,
+# docsis_cmts, docsis_cmts_rtp, docsis_cmts_txctl, docsis_cmts_usg, docsis_standalone_cm, fc_mac,
+# fddi_ring_out_proc, frms_traf_gen, gna_discv_mgr, ip_attribute_definer, mobile_ip_reg_mgr,
+# oms_mux_demux_mac_interface, ovis_anim_comm_graph, ovis_anim_comm_lines, ovis_anim_ospfv3_manet,
+# ovis_anim_radio_signal, ovis_anim_rxgroup, pnni_rte, qos_attribute_definer, random_mobility_mgr,
+# random_waypoint, sna_host, sna_sess_cntl, starburst_sink, tr_ring_out_proc, traffic_engine,
+# umts_layer1_mgr, wimax_attribute_definer.
+# Measured by flow_gate.counts_for itself. Every site below is the reference's own and is NOT
+# patched; each model behind them has a smoke test only (sim/docs/bulk-import.md), so none of
+# them is known to be reached by any test.
+#   ovis_anim_ospfv3_manet.pr.c:208 -Wconditional-uninitialized: variable 'adjacency_type_determine' may be uninitialized when used her
+#   pnni_rte.pr.c:3753 -Wconditional-uninitialized: variable 'intrpt_type' may be uninitialized when used here
+docsis_standalone_cm.pr.c
+ovis_anim_comm_graph.pr.c
+ovis_anim_comm_lines.pr.c
+ovis_anim_ospfv3_manet.pr.c    conditional-uninitialized=1
+ovis_anim_ospfv3_manet_support.ex.c
+ovis_anim_radio_signal.pr.c
+ovis_anim_rxgroup.pr.c
+pnni_rte.pr.c                  conditional-uninitialized=1
+
 # The ATM SPVC configuration (sim/atm-spvc, 2027-01-02, Ubuntu clang version 21.1.8): the config
 # node's root oms_atm_spvx_conf, its parser atm_spvx_conf, and the background-traffic pair
 # ams_basetraf / oms_basetraf_src. Measured by flow_gate.counts_for itself. Every site is the

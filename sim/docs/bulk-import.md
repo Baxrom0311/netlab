@@ -72,8 +72,8 @@ pass and never landed by this tool as it stands:
 
 **Device D-levels use the in-node result where it is better.** A device is projected model-complete
 (D1, `sim/docs/node-models.md` section 2a) when every model it names is registered, passes alone or
-passes in its node. Against the registry after this landing: 251 model-complete devices; with every
-alone pass added, 257; with the in-node passes as well, **258** (+1 over the alone passes).
+passes in its node. Against the registry after this landing: 256 model-complete devices; with every
+alone pass added, 256; with the in-node passes as well, **257** (+1 over the alone passes).
 The devices the in-node passes add: `SNA_TN3270_server_adv`.
 This is D1 only: whether such a device is D2 (buildable) is the census's to say once its models land
 (`netlab_census`).
@@ -95,16 +95,16 @@ transmitter channel without asking first (`3dnv_examples/ovis_anim_dump.pr.c:301
 registers nothing, and in a network with one it stops at `Ovis_*_Transmitter_Animation_Enable`,
 refused by name. It passes the census; it is not a model doing work either.
 
-Of the 46 that pass, **23 are landed** by this change (`sim/modules/refport/src/refport_bulk_models.cpp`),
-with the 5 child models they create, **28 models in all**: `csma_ca` (created by `802_15_4_mac`), `docsis_cmts_rtp` (created by `docsis_cmts`), `docsis_cmts_txctl` (created by `docsis_cmts`), `docsis_cmts_usg` (created by `docsis_cmts`), `random_waypoint` (created by `random_mobility_mgr`) -- each landed for its parent, and measured with it, not alone (its own row says what stops it alone)
-and 23 are not: `acb_fifo` (the product already registers a model of that name), `app_demand` (deferred: its only creator, gna_clsvr_mgr, does not link (its child h323_mgr): it lands with gna_clsvr_mgr, not as a model nothing creates), `bursty_source` (the product already registers a model of that name), `docsis_standalone_cm` (deferred: first passes on the merge with #330, after this landing was verified: the next landing), `eigrp` (the product already registers a model of that name), `ethernet_hub_v2` (the product already registers a model of that name), `isis` (the product already registers a model of that name), `mpls_config` (the product already registers a model of that name), `mpls_ldp_mgr` (the product already registers a model of that name), `oms_atm_spvx_conf` (excluded: owned by sim/atm-spvc), `oms_basetraf_src` (excluded: owned by sim/atm-spvc), `ovis_anim_comm_graph` (see its row), `ovis_anim_comm_lines` (see its row), `ovis_anim_dump` (see its row), `ovis_anim_ospfv3_manet` (see its row), `ovis_anim_radio_signal` (see its row), `ovis_anim_rxgroup` (see its row), `pnni_rte` (deferred: first passes on the merge with #330 (its closure is the ATM models #330 brought): the next landing), `profile_config` (the product already registers a model of that name), `rip_v3` (the product already registers a model of that name), `tcp_manager_v3` (the product already registers a model of that name), `tpal_aal5_if_v2` (deferred: its link takes tpal_intf_aal5_v2.pr.c in for one symbol, TpalC_Aal5_UL_Handle_Name (defined at :42), and tpal_intf_aal5_v2 does not pass alone (never invoked in 10 ms): it lands with that model), `tpal_v3` (the product already registers a model of that name).
+Of the 46 that pass, **30 are landed** by this change (`sim/modules/refport/src/refport_bulk_models.cpp`),
+with the 5 child models they create, **35 models in all**: `csma_ca` (created by `802_15_4_mac`), `docsis_cmts_rtp` (created by `docsis_cmts`), `docsis_cmts_txctl` (created by `docsis_cmts`), `docsis_cmts_usg` (created by `docsis_cmts`), `random_waypoint` (created by `random_mobility_mgr`) -- each landed for its parent, and measured with it, not alone (its own row says what stops it alone)
+and 16 are not: `acb_fifo` (the product already registers a model of that name), `app_demand` (deferred: its only creator, gna_clsvr_mgr, does not link (its child h323_mgr): it lands with gna_clsvr_mgr, not as a model nothing creates), `bursty_source` (the product already registers a model of that name), `eigrp` (the product already registers a model of that name), `ethernet_hub_v2` (the product already registers a model of that name), `isis` (the product already registers a model of that name), `mpls_config` (the product already registers a model of that name), `mpls_ldp_mgr` (the product already registers a model of that name), `oms_atm_spvx_conf` (excluded: owned by sim/atm-spvc), `oms_basetraf_src` (excluded: owned by sim/atm-spvc), `ovis_anim_dump` (deferred: passes alone only with no transmitter in the network (ovis_anim_dump.pr.c:301-323): in one with a transmitter it stops at the refused Ovis_*_Transmitter_Animation_Enable, so landing it would stop any scenario that contains the utility), `profile_config` (the product already registers a model of that name), `rip_v3` (the product already registers a model of that name), `tcp_manager_v3` (the product already registers a model of that name), `tpal_aal5_if_v2` (deferred: its link takes tpal_intf_aal5_v2.pr.c in for one symbol, TpalC_Aal5_UL_Handle_Name (defined at :42), and tpal_intf_aal5_v2 does not pass alone (never invoked in 10 ms): it lands with that model), `tpal_v3` (the product already registers a model of that name).
 **Every landed model has a smoke test only** (`sim/modules/refport/tests/test_bulk_smoke.cpp`): it
 reaches its wait state with no error, and two instances give identical results at 1 and 2 threads.
 Nothing asserts what any of them does; the deep tests are the next waves' work.
 
 Against the registry as measured (160 names) the library has **228** model-complete devices; with the
-landed models, **251** (+23).
-The devices that become model-complete: `CS_uBR7223_docsis2_slip_gtwy_adv`, `CS_uBR7246_docsis4_slip2_gtwy_adv`, `IP Attribute Config`, `QoS Attribute Config`, `comm_station_adv`, `docsis2_slip8_gtwy_adv`, `docsis_cmts_server_adv`, `eth4_slip4_discovery_server_adv`, `mip_ppp_wkstn_adv`, `mip_wlan_ethernet_slip4_adv`, `mipv6_ethernet_server_adv`, `mipv6_ethernet_wkstn_adv`, `mipv6_ppp_server_adv`, `mipv6_ppp_wkstn_adv`, `random_mobility_config`, `sna_mainframe`, `wimax_attr_definer_adv`, `wlan2_router_adv`, `wlan_ethernet_router_adv`, `wlan_ethernet_slip4_adv`, `wlan_fddi2_tr2_router_adv`, `wlan_server_adv`, `wlan_wkstn_adv`.
+landed models, **256** (+28).
+The devices that become model-complete: `CS_uBR7223_docsis2_slip_gtwy_adv`, `CS_uBR7246_docsis4_slip2_gtwy_adv`, `IP Attribute Config`, `QoS Attribute Config`, `comm_station_adv`, `docsis2_slip8_gtwy_adv`, `docsis_cmts_server_adv`, `eth4_slip4_discovery_server_adv`, `mip_ppp_wkstn_adv`, `mip_wlan_ethernet_slip4_adv`, `mipv6_ethernet_server_adv`, `mipv6_ethernet_wkstn_adv`, `mipv6_ppp_server_adv`, `mipv6_ppp_wkstn_adv`, `ovis_anim_comm_graph`, `ovis_anim_comm_lines`, `ovis_anim_ospfv3_manet`, `ovis_anim_radio_rxgroup`, `ovis_anim_radio_signal`, `random_mobility_config`, `sna_mainframe`, `wimax_attr_definer_adv`, `wlan2_router_adv`, `wlan_ethernet_router_adv`, `wlan_ethernet_slip4_adv`, `wlan_fddi2_tr2_router_adv`, `wlan_server_adv`, `wlan_wkstn_adv`.
 
 ## Causes, ranked by devices unblocked
 
@@ -113,11 +113,11 @@ The devices that become model-complete: `CS_uBR7223_docsis2_slip_gtwy_adv`, `CS_
 | 1 | the model ended the simulation: Error reported by TDMA MAC process: Either zero or several connected ARP interface processes found in the node. | 7 | 1 | 1 | 8 |
 | 2 | defined nowhere, declared in haipe_support.h | 4 | 7 | 8 | 215 |
 | 3 | KP refused at run time: prg_graph_state_handler_register | 4 | 3 | 4 | 161 |
-| 4 | no C: op_mko wrote nothing (Process model (srp_mac_v2) compilation failed) | 3 | 1 | 1 | 5 |
-| 5 | the model ended the simulation: Either zero or several Smart MAC interface processes found in the node. | 3 | 1 | 1 | 4 |
-| 6 | KP refused at run time: op_ima_obj_attr_get_color | 2 | 2 | 2 | 2 |
-| 7 | error reported: node0.proc: node priority 0 or module priority N is outside what this kernel packs (+-N, +-N) | 2 | 2 | 2 | 2 |
-| 8 | died (exit 3): no output | 2 | 1 | 2 | 3 |
+| 4 | died (exit 3): no output | 3 | 1 | 2 | 3 |
+| 5 | no C: op_mko wrote nothing (Process model (srp_mac_v2) compilation failed) | 3 | 1 | 1 | 5 |
+| 6 | the model ended the simulation: Either zero or several Smart MAC interface processes found in the node. | 3 | 1 | 1 | 4 |
+| 7 | KP refused at run time: op_ima_obj_attr_get_color | 2 | 2 | 2 | 2 |
+| 8 | error reported: node0.proc: node priority 0 or module priority N is outside what this kernel packs (+-N, +-N) | 2 | 2 | 2 | 2 |
 | 9 | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 1 | 82 | 109 | 27 |
 | 10 | abort: netlab: reference code called oms_pr_attr_get (a nil process handle, which the reference dereferences at utilities/oms/oms_pr.ex.c:N, finding K179), w | 1 | 2 | 3 | 209 |
 | 11 | the model ended the simulation: Error loading distribution "" Please check the input string ..... | 1 | 2 | 2 | 1 |
@@ -199,11 +199,11 @@ The devices that become model-complete: `CS_uBR7223_docsis2_slip_gtwy_adv`, `CS_
 1. **the model ended the simulation: Error reported by TDMA MAC process: Either zero or several connected ARP interface processes found in the node.** -- stops `tdma_mac`. Unblocks `mip_tdma_eth_slip4_router_adv`, `tdma2_router_adv`, `tdma2_switch_adv`, `tdma_eth_router_adv`, `tdma_eth_switch_adv`, `tdma_wkstn_adv`, `tdma_wlan_router_adv`.
 2. **defined nowhere, declared in haipe_support.h** -- stops `gdc_client`, `gdc_dispatch`, `haipe_ike`, `haipe_multicast_config`, `haipe_transform_config`, `ike_dispatch`, `ip_dispatch`, `ip_rte_cloud`. Unblocks `ethernet_gdc_server_adv`, `haipe_adv`, `haipe_multicast_config`, `haipe_transform_config`. Left refused (2026-12-31): `haipe/haipe_support.ex.c` is in neither export of the reference -- only `include/haipe_support.h` is -- so this is a missing reference source, not a shim gap, and writing the support file from its header and seven callers is not a shim's work.
 3. **KP refused at run time: prg_graph_state_handler_register** -- stops `frms_frad_mgr_v2`, `frms_mgmt_v2`, `oms_fr_pvc_conf`, `ospf_v2`. Unblocks `fr4_station_adv`, `fr_uni_client_adv`, `fr_uni_server_adv`, `pvc_conf_base`.
-4. **no C: op_mko wrote nothing (Process model (srp_mac_v2) compilation failed)** -- stops `srp_mac_v2`. Unblocks `atm_ethernet4_slip4_srp_router_adv`, `ethernet4_slip4_srp_router_adv`, `srp_ethernet_router_adv`.
-5. **the model ended the simulation: Either zero or several Smart MAC interface processes found in the node.** -- stops `smart_mac`. Unblocks `smac_ethernet_slip4_adv`, `smac_server_adv`, `smac_wkstn_adv`.
-6. **KP refused at run time: op_ima_obj_attr_get_color** -- stops `ovis_anim_pkstat`, `ovis_anim_sim_time_display`. Unblocks `ovis_anim_pkstat`, `ovis_anim_sim_time_display`.
-7. **error reported: node0.proc: node priority 0 or module priority N is outside what this kernel packs (+-N, +-N)** -- stops `oms_memory_usage_print`, `oms_sim_stat_collect`. Unblocks `Memory Usage`, `Simulation Info Export`.
-8. **died (exit 3): no output** -- stops `docsis_cm`, `ospf_neighbor_v2`. Unblocks `docsis_cm_server_adv`, `docsis_cm_wkstn_adv`.
+4. **died (exit 3): no output** -- stops `docsis_cm`, `ospf_neighbor_v2`. Unblocks `docsis_cm_server_adv`, `docsis_cm_wkstn_adv`, `docsis_ethernet_cable_modem_adv`.
+5. **no C: op_mko wrote nothing (Process model (srp_mac_v2) compilation failed)** -- stops `srp_mac_v2`. Unblocks `atm_ethernet4_slip4_srp_router_adv`, `ethernet4_slip4_srp_router_adv`, `srp_ethernet_router_adv`.
+6. **the model ended the simulation: Either zero or several Smart MAC interface processes found in the node.** -- stops `smart_mac`. Unblocks `smac_ethernet_slip4_adv`, `smac_server_adv`, `smac_wkstn_adv`.
+7. **KP refused at run time: op_ima_obj_attr_get_color** -- stops `ovis_anim_pkstat`, `ovis_anim_sim_time_display`. Unblocks `ovis_anim_pkstat`, `ovis_anim_sim_time_display`.
+8. **error reported: node0.proc: node priority 0 or module priority N is outside what this kernel packs (+-N, +-N)** -- stops `oms_memory_usage_print`, `oms_sim_stat_collect`. Unblocks `Memory Usage`, `Simulation Info Export`.
 9. **never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it)** -- stops `ams_aal1_conn_v3`, `ams_aal2_conn_v3`, `ams_aal34_conn_v3`, `ams_basetraf`, `aodv_rte`, `bgp_conn`, `bridge_mac_relay_entity_v2`, `bridge_protocol_entity`, `content_switching_module`, `csma_ca`, `dhcp_client`, `dhcp_server`, `docsis_cm_mac`, `docsis_cmts_rtp`, `docsis_cmts_txctl`, `dsr_rte`, `eigrp_as`, `eth_defer_v2`, `eth_sink_v2`, `fc_fcip`, `fc_rtebrowse`, `fddi_sink_v4`, `fr_pvc_conf`, `gdc_server`, `gna_conn_cli`, `gna_conn_mcast_cli`, `gna_custom_generic`, `gna_load_balancer`, `gna_remote_storage_client`, `gna_remote_storage_mgr`, `gna_remote_storage_server`, `grp_rte`, `ip_custom_mrp`, `ip_grouping`, `ip_icmp`, `ip_igmp_host`, `ip_igmp_rte_grp`, `ip_igmp_rte_intf`, `ip_observer`, `ip_output_iface`, `ip_pim_sm`, `ip_rte_central_cpu`, `ip_rte_slot`, `ip_security_demand_src`, `ip_vpn`, `ipv6`, `ipv6_nd`, `ipv6_ra_gtwy`, `ipv6_ra_host`, `isis_interface_fsm`, `isis_neighbor_fsm`, `lacp_l2`, `lacp_l3`, `lms_lec_join_v3`, `manet_imep`, `manet_mgr`, `manet_tora`, `manet_tora_imep_mgr`, `mipv6_mgr`, `mipv6_mn`, `mobile_ip_agent`, `mobile_ip_mgr`, `mobile_ip_mn`, `mpls_discovery_mgr`, `mpls_ldp_topo`, `mpls_lsp_mgr`, `mpls_session_mgr`, `mst_bpe`, `nhrp`, `ospf_interface_v2`, `ospf_process`, `ospf_virtual_interface_v2`, `pc_fifo`, `pc_lifo`, `pc_prio`, `pf_fifo`, `pix`, `pnni_hello_fsm`, `pnni_lgnhello_fsm`, `pnni_pgle_fsm`, `prq_fifo`, `pvst_bpe`, `random_waypoint`, `rtp_session_cli`, `rtp_session_mgr`, `server_calibrate`, `services`, `sip_UAC`, `sip_UAC_mgr`, `sip_UAS`, `sip_UAS_mgr`, `starburst_edge`, `tcp_conn_tao_v3`, `tcp_conn_v3`, `tpal_intf_aal5_v2`, `tpal_intf_ddp`, `tpal_intf_fc`, `tpal_intf_fr_v2`, `tpal_intf_ncp_v2`, `tpal_intf_rsvp`, `tpal_intf_tcp_v3`, `tpal_intf_udp_v3`, `tpal_intf_x25_v2`, `umts_rach`, `voice_gateway`, `wimax_bs_control`, `wimax_ss_control`, `x25_dce_chan`, `x25_dte_chan`. Unblocks `ethernet4_slip16_gtwy_adv`.
 10. **abort: netlab: reference code called oms_pr_attr_get (a nil process handle, which the reference dereferences at utilities/oms/oms_pr.ex.c:N, finding K179), w** -- stops `rip_udp_v3`, `umts_node_b`, `umts_repeater`. Unblocks `umts_repeater`.
 11. **the model ended the simulation: Error loading distribution "" Please check the input string .....** -- stops `rip_ng`, `tcp_traffic_analyzer`. Unblocks `tcp_traffic_analyzer`.
@@ -362,11 +362,11 @@ The causes against the full export, ranked as above (top 15):
 | 1 | the model ended the simulation: Error reported by TDMA MAC process: Either zero or several connected ARP interface processes found in the node. | 7 | 1 | 1 |
 | 2 | defined nowhere, declared in haipe_support.h | 4 | 7 | 8 |
 | 3 | KP refused at run time: prg_graph_state_handler_register | 4 | 3 | 4 |
-| 4 | no C: op_mko wrote nothing (Process model (srp_mac_v2) compilation failed) | 3 | 1 | 1 |
-| 5 | the model ended the simulation: Either zero or several Smart MAC interface processes found in the node. | 3 | 1 | 1 |
-| 6 | KP refused at run time: op_ima_obj_attr_get_color | 2 | 2 | 2 |
-| 7 | error reported: node0.proc: node priority 0 or module priority N is outside what this kernel packs (+-N, +-N) | 2 | 2 | 2 |
-| 8 | died (exit 3): no output | 2 | 1 | 2 |
+| 4 | died (exit 3): no output | 3 | 1 | 2 |
+| 5 | no C: op_mko wrote nothing (Process model (srp_mac_v2) compilation failed) | 3 | 1 | 1 |
+| 6 | the model ended the simulation: Either zero or several Smart MAC interface processes found in the node. | 3 | 1 | 1 |
+| 7 | KP refused at run time: op_ima_obj_attr_get_color | 2 | 2 | 2 |
+| 8 | error reported: node0.proc: node priority 0 or module priority N is outside what this kernel packs (+-N, +-N) | 2 | 2 | 2 |
 | 9 | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 1 | 82 | 109 |
 | 10 | abort: netlab: reference code called oms_pr_attr_get (a nil process handle, which the reference dereferences at utilities/oms/oms_pr.ex.c:N, finding K179), w | 1 | 2 | 3 |
 | 11 | compile: unknown type name 'Route' | 1 | 1 | 1 |
@@ -470,7 +470,7 @@ who it is charged to.
 | `tdma_mac` | generated | run | the model ended the simulation: Error reported by TDMA MAC process: Either zero or several connected ARP interface processes found in the node. | no device: every device that names it is refused; first: tdma_station_adv: transceiver 'tdma_rx_1_0' is a radio served by 'tdma_mac', and our radio medium is the WLAN pipeline, which the reference gives only | 8 | 7 | needs 1 support file, needs 1 header copied, bar: -Wformat -Wformat-overflow -Wstringop-overread |
 | `frms_frad_mgr_v2` | shipped | run | KP refused at run time: prg_graph_state_handler_register | run in `fr_uni_client_adv`: KP refused at run time: prg_graph_state_handler_register [unattributed] | 35 | 3 | excluded: another agent is porting it: not landed here, needs 4 support files, bar: -Wformat -Wformat-overflow -Wformat-security -Wshadow, creates `fr_pvc_conf` `frms_frad_conn_v2` `oms_basetraf_src` |
 | `smart_mac` | generated | run | the model ended the simulation: Either zero or several Smart MAC interface processes found in the node. | no device: every device that names it is refused; first: smac_manet_station_adv: transceiver 'smac_port_rx_0_0' is a radio served by 'smart_mac', and our radio medium is the WLAN pipeline, which the referenc | 4 | 3 | bar: -Wformat-overflow |
-| `docsis_cm` | generated | run | died (exit 3): no output | no device: every device that names it is refused; first: docsis_ethernet_cable_modem_adv: transceiver 'docsis_rx_0' declares 2 channels and our bus transceiver models carry one | 3 | 2 | needs 2 support files, bar: -Wmisleading-indentation -Wstringop-overread, creates `docsis_cm_mac` |
+| `docsis_cm` | generated | run | died (exit 3): no output | no device: every device that names it is refused; first: docsis_ethernet_cable_modem_adv: transceiver 'docsis_rx_0' declares 2 channels and our bus transceiver models carry one | 3 | 3 | needs 2 support files, bar: -Wmisleading-indentation -Wstringop-overread, creates `docsis_cm_mac` |
 | `manet_dispatcher` | generated | run | the model ended the simulation: Error: Zero or Multiple IP modules are found in the surrounding node. | run in `manet_station_adv`: ASan SEGV in inet_rte_intf_tbl_access [unattributed] | 2 | 1 | needs 1 support file, needs 1 header copied |
 | `sna_tn3270_server` | generated | run | the model ended the simulation: SNA-CIP Error in TN3270 server: Unable to locate TPAL transport layer interface module. | pass in `frelay_ethernet2_slip2_escon2_router_adv` (passes in its node only) | 2 | 1 | needs 3 support files, bar: -Wpointer-to-int-cast |
 | `jam_sweep_proc` | generated | run | the model ended the simulation: Error in frequency-swept jammer process (jam_sweep_proc): Unable to get object ID of transmitter: is one attached? | no device: every device that names it is refused; first: jam_swept_adv: transceiver 'tx' is a radio served by 'jam_sweep_proc', and our radio medium is the WLAN pipeline, which the reference gives only to th | 1 | 1 |  |
@@ -627,12 +627,7 @@ who it is charged to.
 | `x25_dte_chan` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | no device: no device names it | 0 | 0 | needs 2 support files, needs 3 headers copied, created by `x25_dte_root` |
 | `tpal_aal5_if_v2` | generated | pass | passes | pass in `atm_uni_client_adv` | 2 | 2 | deferred: its link takes tpal_intf_aal5_v2.pr.c in for one symbol, TpalC_Aal5_UL_Handle_Name (defined at :42), and tpal_intf_aal5_v2 does not pass alone (never invoked in 10 ms): it lands with that model: not landed here, needs 3 support files, needs 1 header copied, bar: -Wformat, leaks at exit |
 | `oms_atm_spvx_conf` | generated | pass | passes | pass in `ATM_SPVx_Config` | 1 | 1 | excluded: owned by sim/atm-spvc: not landed here, bar: -Wformat-overflow, creates `atm_spvx_conf` |
-| `ovis_anim_comm_graph` | generated | pass (visualization off) | passes | pass in `ovis_anim_comm_graph` | 1 | 1 |  |
-| `ovis_anim_comm_lines` | generated | pass (visualization off) | passes | pass in `ovis_anim_comm_lines` | 1 | 1 |  |
-| `ovis_anim_dump` | generated | pass (no transmitter alone) | passes | pass in `ovis_anim_dump` | 1 | 1 |  |
-| `ovis_anim_ospfv3_manet` | generated | pass (visualization off) | passes | pass in `ovis_anim_ospfv3_manet` | 1 | 1 | needs 1 support file, needs 1 header copied, bar: -Wpointer-to-int-cast |
-| `ovis_anim_radio_signal` | generated | pass (visualization off) | passes | pass in `ovis_anim_radio_signal` | 1 | 1 |  |
-| `ovis_anim_rxgroup` | generated | pass (visualization off) | passes | pass in `ovis_anim_radio_rxgroup` | 1 | 1 | bar: -Wint-to-pointer-cast -Wpointer-to-int-cast -Wshadow |
+| `ovis_anim_dump` | generated | pass (no transmitter alone) | passes | pass in `ovis_anim_dump` | 1 | 1 | deferred: passes alone only with no transmitter in the network (ovis_anim_dump.pr.c:301-323): in one with a transmitter it stops at the refused Ovis_*_Transmitter_Animation_Enable, so landing it would stop any scenario that contains the utility: not landed here |
 | `tpal_v3` | shipped | pass | passes | - | 214 | 0 | native, needs 4 support files, needs 2 headers copied, creates `tpal_intf_rsvp`, leaks at exit |
 | `tcp_manager_v3` | shipped | pass | passes | - | 203 | 0 | native, needs 4 support files, needs 1 header copied, bar: -Warray-parameter -Wformat-overflow -Wpointer-to-int-cast -Wshadow, creates `tcp_conn_tao_v3`, leaks at exit |
 | `rip_v3` | shipped | pass | passes | - | 171 | 0 | native, needs 3 support files, needs 3 headers copied, creates `rip_ng`, leaks at exit |
@@ -649,11 +644,16 @@ who it is charged to.
 | `802_15_4_mac` | generated | pass | landed | no device: every device that names it is refused; first: zigbee_station_adv: transceiver 'wireless_rx' is a radio served by '802_15_4_mac', and our radio medium is the WLAN pipeline, which the reference give | 1 | 0 | creates `csma_ca`, leaks at exit |
 | `cloud_encap` | generated | pass | landed | pass in `x25_dce_adv` | 1 | 0 | needs 1 support file |
 | `comm_station` | generated | pass | landed | no device: every device that names it is refused; first: comm_station_adv: transceiver 'rr_0' is a radio served by 'comm_station', and our radio medium is the WLAN pipeline, which the reference gives only to | 1 | 0 | needs 1 support file |
-| `docsis_standalone_cm` | generated | pass | passes | no device: every device that names it is refused; first: docsis_ethernet_cable_modem_adv: transceiver 'docsis_rx_0' declares 2 channels and our bus transceiver models carry one | 1 | 0 | deferred: first passes on the merge with #330, after this landing was verified: the next landing: not landed here, needs 1 support file, leaks at exit |
+| `docsis_standalone_cm` | generated | pass | landed | no device: every device that names it is refused; first: docsis_ethernet_cable_modem_adv: transceiver 'docsis_rx_0' declares 2 channels and our bus transceiver models carry one | 1 | 0 | needs 1 support file, leaks at exit |
 | `frms_traf_gen` | generated | pass | landed | pass in `fr4_station_adv` | 1 | 0 | bar: -Wformat-overflow, leaks at exit |
 | `ip_attribute_definer` | generated | pass | landed | pass in `IP` | 1 | 0 | needs 1 support file, bar: -Wformat-overflow -Wrestrict -Wstringop-overread, leaks at exit |
 | `mpls_config` | generated | pass | passes | - | 1 | 0 | native, leaks at exit |
 | `oms_mux_demux_mac_interface` | generated | pass | landed | no device: every device that names it is refused; first: wimax_3sector_bs_atm2_ethernet2_slip4_wlan_router_adv: module 'wimax_ant_9_0' is of a kind process::Network cannot host | 1 | 0 | leaks at exit |
+| `ovis_anim_comm_graph` | generated | pass (visualization off) | landed | pass in `ovis_anim_comm_graph` | 1 | 0 |  |
+| `ovis_anim_comm_lines` | generated | pass (visualization off) | landed | pass in `ovis_anim_comm_lines` | 1 | 0 |  |
+| `ovis_anim_ospfv3_manet` | generated | pass (visualization off) | landed | pass in `ovis_anim_ospfv3_manet` | 1 | 0 | needs 1 support file, needs 1 header copied, bar: -Wpointer-to-int-cast |
+| `ovis_anim_radio_signal` | generated | pass (visualization off) | landed | pass in `ovis_anim_radio_signal` | 1 | 0 |  |
+| `ovis_anim_rxgroup` | generated | pass (visualization off) | landed | pass in `ovis_anim_radio_rxgroup` | 1 | 0 | bar: -Wint-to-pointer-cast -Wpointer-to-int-cast -Wshadow |
 | `profile_config` | shipped | pass | passes | - | 1 | 0 | native, needs 3 support files, bar: -Wformat-overflow |
 | `qos_attribute_definer` | generated | pass | landed | pass in `QoS` | 1 | 0 | leaks at exit |
 | `random_mobility_mgr` | generated | pass | landed | pass in `random_mobility_config` | 1 | 0 | needs 1 support file, creates `random_waypoint`, leaks at exit |
@@ -668,7 +668,7 @@ who it is charged to.
 | `cisco_aironet` | generated | pass | landed | no device: no device names it | 0 | 0 |  |
 | `fddi_ring_out_proc` | generated | pass | landed | no device: no device names it | 0 | 0 |  |
 | `oms_basetraf_src` | shipped | pass | passes | no device: no device names it | 0 | 0 | excluded: owned by sim/atm-spvc: not landed here, bar: -Wformat-overflow -Wformat-security -Wshadow, created by `ams_basetraf` `fc_trans` `frms_frad_mgr_v2` `ip_dispatch` |
-| `pnni_rte` | generated | pass | passes | no device: no device names it | 0 | 0 | deferred: first passes on the merge with #330 (its closure is the ATM models #330 brought): the next landing: not landed here, bar: -Wenum-compare -Wformat -Wformat-overflow, leaks at exit |
+| `pnni_rte` | generated | pass | landed | no device: no device names it | 0 | 0 | bar: -Wenum-compare -Wformat -Wformat-overflow, leaks at exit |
 | `tr_ring_out_proc` | generated | pass | landed | no device: no device names it | 0 | 0 |  |
 | `traffic_engine` | shipped | pass | landed | no device: no device names it | 0 | 0 | needs 3 support files, leaks at exit, created by `gna_clsvr_mgr` |
 

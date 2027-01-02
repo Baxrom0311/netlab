@@ -3,17 +3,17 @@
 # netlab_device_coverage_tests compares what it measures with every count here, exactly, and
 # ctest netlab_census_current fails when this file or the block in sim/docs/node-models.md is stale.
 # A merge conflict in this file: take either side, run `netlab_census --write`, review, commit.
-registry 192
+registry 199
 devices 401
 library_models 165
 d0 4
-d1 252
-d2 244
+d1 257
+d2 249
 partial 122
-uncovered 27
-one_short 57
-one_short_d2 35
-one_short_txfree 17
+uncovered 22
+one_short 53
+one_short_d2 30
+one_short_txfree 12
 refused 8
 run_with_transceivers 217
 pt_tx 3609
@@ -22,8 +22,8 @@ bus_tx 47
 bus_rx 47
 radio_tx 11
 radio_rx 11
-bulk_models 28
-bulk_devices_run 18
+bulk_models 35
+bulk_devices_run 23
 # the registry, by name
 model 802_15_4_mac
 model Plane
@@ -69,6 +69,7 @@ model docsis_cmts
 model docsis_cmts_rtp
 model docsis_cmts_txctl
 model docsis_cmts_usg
+model docsis_standalone_cm
 model eigrp
 model eigrp_as
 model eth_bus_medium
@@ -165,8 +166,14 @@ model ospf_neighbor_v2
 model ospf_process
 model ospf_v2
 model ospf_virtual_interface_v2
+model ovis_anim_comm_graph
+model ovis_anim_comm_lines
+model ovis_anim_ospfv3_manet
+model ovis_anim_radio_signal
+model ovis_anim_rxgroup
 model pc_fifo
 model pnni_overload_proc
+model pnni_rte
 model profile_config
 model qos_attribute_definer
 model random_mobility_mgr
@@ -390,6 +397,11 @@ device mipv6_ppp_wkstn_adv D2
 device mpls_config D2
 device oms_bgutil_attrib_definer_adv D2
 device oms_buffer_pool_demo D2
+device ovis_anim_comm_graph D2
+device ovis_anim_comm_lines D2
+device ovis_anim_ospfv3_manet D2
+device ovis_anim_radio_rxgroup D2
+device ovis_anim_radio_signal D2
 device ppp_ace_wkstn_adv D2
 device ppp_ip_station_adv D2
 device ppp_printer_adv D2
@@ -482,10 +494,10 @@ refusal jam_sb_adv -- transceiver 'rt_0' is a radio served by 'simple_jammer_sou
 # exactly one model short, by the model: devices, of which D2 the moment it lands
 short tdma_mac 7 0
 short wimax_mac 7 0
+short docsis_cm 3 0
 short frms_frad_mgr_v2 3 3
 short smart_mac 3 0
 short srp_mac_v2 3 3
-short docsis_cm 2 0
 short h323_mgr 2 2
 short tpal_aal5_if_v2 2 2
 short Starburst_edge 1 1
@@ -499,13 +511,8 @@ short mframe_definition 1 1
 short oms_fr_pvc_conf 1 1
 short oms_memory_usage_print 1 1
 short oms_sim_stat_collect 1 1
-short ovis_anim_comm_graph 1 1
-short ovis_anim_comm_lines 1 1
 short ovis_anim_dump 1 1
-short ovis_anim_ospfv3_manet 1 1
 short ovis_anim_pkstat 1 1
-short ovis_anim_radio_signal 1 1
-short ovis_anim_rxgroup 1 1
 short ovis_anim_sim_time_display 1 1
 short receiver_group_config 1 1
 short server_definer 1 1

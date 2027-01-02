@@ -1737,6 +1737,14 @@ add_test(NAME netlab_refport_bulk_smoke COMMAND netlab_refport_bulk_smoke)
 # Needs neither a build nor the reference library.
 add_test(NAME netlab_bulk_import_doc_current
   COMMAND ${CMAKE_COMMAND} -E env python3 -I ${CMAKE_SOURCE_DIR}/tools/opnet/bulk_import.py --check)
+# The files bulk_import.py land generates (src/refport_bulk_models.cpp, tests/test_bulk_smoke.cpp,
+# cmake/bulk_models.cmake) are what its writers emit from the committed tables, so a hand edit to one
+# fails here instead of being undone by the next landing (#423's K50 registration was, 2027-01-02).
+# Needs no build; the .cpp needs the reference installation and the generated sources (skipped, 77,
+# without them, after checking the other two).
+add_test(NAME netlab_bulk_import_generated_current
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I ${CMAKE_SOURCE_DIR}/tools/opnet/bulk_import.py check-generated)
+set_tests_properties(netlab_bulk_import_generated_current PROPERTIES SKIP_RETURN_CODE 77)
 # bulk_import.py land writes a flow-gate baseline line for every landed file without one, including
 # a file a re-land finds already in ref/src (#399 reached main without three; #401). Needs no build.
 add_test(NAME netlab_bulk_import_land_tests
