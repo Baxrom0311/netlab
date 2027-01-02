@@ -907,6 +907,12 @@ KpResult<AttrValue> oms_pr_attr_get(ProHandle h, std::string_view attr, PrAttrTy
 KpStatus oms_pr_pointer_set(ProHandle h, std::string_view attr, void* p);
 KpResult<void*> oms_pr_pointer_get(ProHandle h, std::string_view attr);
 KpStatus oms_pr_print_registry(ObjId node);  // writes one log line per registered process
+// The calling process's network's "MAC Addresses" table (MacAddressTable, process.hpp), which
+// run_until froze before the first begin-simulation interrupt. Not a reference procedure: the
+// reference's models reach their package through oms_aa_address_handle_get, and the refport shim
+// answers a native MAC's "auto address handle" from this table (finding W53). NoContext without a
+// calling process.
+KpResult<const MacAddressTable*> oms_aa_mac_address_table();
 
 }  // namespace netlab::process::oms
 

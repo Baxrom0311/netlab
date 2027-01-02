@@ -19,6 +19,10 @@
 namespace netlab::validate {
 namespace {
 
+// The reference router's own `Datagram Forwarding Rate` (finding W67): the double
+// 40 e8 6a 00 00 00 00 00 that follows the attribute's name in `ethernet4_slip8_gtwy_adv.nd.m`.
+constexpr double kRouterForwardingPps = 50000.0;
+
 namespace pr = netlab::process;
 
 // The five links, with the addresses the reference simulator's own auto-addressing gave each
@@ -193,6 +197,7 @@ Result<RunOutcome> run_ospf_convergence(const RunRequest& rq) {
 
     ospf::clear_ospf_setups();
     pr::Network net({.seed = rq.seed, .partitions = rq.partitions, .threads = rq.threads});
+    observe_network(net);
     ip::register_models(net);
     ospf::register_models(net.models());
     ospf::register_formats(net.formats());
@@ -240,7 +245,13 @@ Result<RunOutcome> run_ospf_convergence(const RunRequest& rq) {
     for (std::size_t i = 0; i < kOspfConvRouters; ++i) {
         ip::NodeIpConfig cfg;
         cfg.gateway = true;
-        cfg.processing.forwarding_rate = -1;  // no CPU delay: the reference's default too
+        // Finding W67: the reference's router is `ethernet4_slip8_gtwy`, whose node model
+        // (`ethernet4_slip8_gtwy_adv.nd.m`, not overridden by the `.nd.d`) promotes Central
+        // Processing at 50000 packets/s; the scenario leaves it. Until W67 this was -1, Efficiency
+        // Mode, under a comment that called that the reference's default.
+        cfg.processing.scheme = ip::ProcessingScheme::Central;
+        cfg.processing.forwarding_rate = kRouterForwardingPps;
+        cfg.processing.rate_in_packets = true;
         cfg.multipath_threshold = -1;
         // The interfaces of router i, in interface-index order.
         std::vector<const OspfConvLink*> mine(kOspfConvLinks, nullptr);
