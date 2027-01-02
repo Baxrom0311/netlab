@@ -13650,12 +13650,16 @@ should not spend it again.
   and a call may be processed (`:1977-1985`, `:2535-2543`), so they always take a call from it.
 - **Observable:** in the reference, by this reading, a run whose SPVC configuration says sequential
   set-up and which has a second SPVC to set up from one node while the first is pending ends in
-  a fault at `:812`. Not here: nothing in this tree sets the mode to 1 -- `atm_spvx_conf` is not
-  ported, the mode's default is 0 (`atm/ams_atm_global_support.ex.c:44`, a static), and
-  `ams_atm_spvx_setup_mode_set`'s one caller is `sim/modules/refport/tests/atm_tier2_c_probe.c`,
-  with 3. **What would settle it:** the reference with an `atm_spvx_conf` node in sequential mode
-  and two SPVCs from one source.
-- **Tests:** none; nothing in this tree reaches it.
+  a fault at `:812`. Until sim/atm-spvc nothing in this tree set the mode to 1: the mode's
+  default is 0 (`atm/ams_atm_global_support.ex.c:44`, a static), and `atm_spvx_conf` was not
+  ported. It is now (`sim/docs/atm.md`, section 20), and an `ATM_SPVx_Config` node whose `SPVX
+  Demand Sequencing` `Mode` is 1 sets the mode at begsim (`ref/src/atm_spvx_conf.pr.c:5933`), so
+  the path is reachable here. No test runs it: `tests/test_atm_spvc.cpp` reads the mode every call
+  control holds at 0.5 s, before the first of its two SPVCs from one source starts at 1.0 s.
+  **What would settle it:** the reference with an `atm_spvx_conf` node in sequential mode and two
+  SPVCs from one source, the network of `tests/test_atm_spvc.cpp` run past 1.0 s.
+- **Tests:** none reach the fault. `netlab_refport_tests "[spvc_order]"` pins that the mode is 1
+  at every call control in that network.
 
 ### K124 — the ATM cell was declared with an inherited `payload`: ours charged 808 bits a cell, the reference 424
 
@@ -13837,6 +13841,35 @@ should not spend it again.
   every sample identical to the unpartitioned run); `netlab_refport_tests "[K50]"` ("every shared
   object is a confinement the partitioners honour": one constraint per object, and a node of
   `dist_source` with one of `simple_jammer_source` in one group).
+
+### K127 — two leaks of the SPVC parse path: atm_spvx_conf's discovery list, and the argument memory call control gives it
+
+- **Module:** refport (atm)
+- **Status:** open 2027-01-02, VERIFIED by LeakSanitizer on the reference's code compiled verbatim
+  (GCC 15.2 Debug ASan, `netlab_refport_tests "[spvc]"` with the suppression below off), and by a
+  reading. This is the reference's defect, and it is not patched.
+- **Reference:** (a) `atm/atm_spvx_conf.pr.c:2939` (`oms_atm_pvx_conf_obtain_source_module` creates
+  `process_handle_list_ptr` with `op_prg_list_create`), `:2945-2948` (discovers the node's call
+  control processes into it), `:2952-2965` (with exactly one, returns its module with `FRET` and
+  frees neither the list nor its cell). Only the path that finds none empties the list
+  (`:3050-3056`), and even that path leaves the list header.
+  Callers: `:2845` (once per SPVC woken up), `:3519` and `:4927` (once per hop of a preferred
+  route). (b) `atm/ams_atm_call_control.pr.c:1448` (`ams_cc_spvx_conf_spawn`, with no
+  configuration node: `dummy_ptr = op_prg_mem_alloc (sizeof (int))`), `:1452` (passed to
+  `op_pro_invoke` as the parser's argument memory). The parser only tests it against nil
+  (`atm/atm_spvx_conf.pr.c:5700-5701`), and nothing frees it. Shipped line numbers; our copies are
+  five ahead.
+- **Ours:** `sim/modules/refport/ref/src/atm_spvx_conf.pr.c:2944`, `:2970`,
+  `ams_atm_call_control.pr.c:1453`, `:1457` (verbatim); `sim/modules/refport/tests/test_ip_encap_v4.cpp`
+  (`leak:^oms_atm_pvx_conf_obtain_source_module$` and `leak:^ams_cc_spvx_conf_spawn$`, citing this
+  finding)
+- **What differs:** nothing. (a) Every SPVC whose source node has one call control, which is every
+  node of the ATM library, leaves a list header and one cell unfreed, in the reference as here.
+  (b) One network without a configuration node leaves 4 bytes.
+- **Observable:** in memory only. Measured by LeakSanitizer over the seven `[spvc]` cases: (a) 640
+  bytes in 16 allocations directly and 384 in 16 beneath them, (b) 4 bytes in 1. A process that ends
+  reclaims both, so no result moves.
+- **Tests:** none assert it. The suppressions' comment records the measurement.
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
@@ -16501,7 +16534,9 @@ should not spend it again.
 
 - **Module:** process; refport
 - **Status:** open 2026-12-30, VERIFIED BY RUNNING IT -- every run of the `node-link-fail` probe
-  shows it, for nodes and links, failures and recoveries.
+  shows it, for nodes and links, failures and recoveries. Parts (2) and (3) closed 2027-01-01
+  (branch `sim/k190-condition-write`, below); part (1) stays open as a design decision, not a
+  defect to fix.
 - **Reference:** `utilities/oms/oms_failrec_support.ex.c:549` (a node) and `:656` (a link) write
   `condition` as the probe does; measured, `sim/tools/opnet/probes/node-link-fail/run.txt`: run `k`, `:291-299` -- `NLNF WRITE obj=s1 t=1 value=0
   before=1`, then seven `NLNF FAILURE ... src=s1` lines (s0's eth_mac_intf, bursty_gen and sink,
@@ -16514,7 +16549,7 @@ should not spend it again.
   every module of the failed node and every network-wide module elsewhere),
   `sim/modules/process/src/kp.cpp` (`op_ima_obj_attr_get`: `condition` answers the pre-run
   timeline)
-- **What differs:** three things. (1) **When.** The reference runs every interrupted module's
+- **What differs:** three things, of which (2) and (3) are fixed since (below). (1) **When.** The reference runs every interrupted module's
   invocation inside the writer's `op_ima_obj_attr_set`, before the writer's executive goes on;
   ours runs them as events of that instant after the writer's invocation returns (ours prints
   `WROTE` straight after `WRITE`, and the `FAILURE` lines after it). (2) **Not the writer.** The
@@ -16534,8 +16569,57 @@ should not spend it again.
   statement. The Failure Recovery node's process writes every `condition`
   (`oms_failrec_support.ex.c:547-594`, `:653-671`) and is one module, so (2) concerns only that
   module's own interrupts.
-- **Tests:** none of the reference's behaviour yet; `netlab_nlnf_probe_tests` pins ours
-  (`sim/modules/model/tests/nlnf_probe_ours.hpp`), and the reference's lines are `run.txt`.
+- **Fixed, parts (2) and (3) (2027-01-01, branch `sim/k190-condition-write`).** (2) A write that
+  makes the change the timeline has at that instant is noted on the writing module
+  (`kp::condition_write_agrees`, `ProcessorModule::note_condition_write`); when that module's own
+  failure or recovery interrupt for the object comes, at the same instant, it is dropped and
+  reported as the reference reports it, one "... the process is already within an invocation"
+  per write (run.txt :362-372 and every run after it: k 2, e 10, l 10, m 10, c 4, r 1). (3)
+  `op_ima_obj_attr_get` of a node's or a link's `condition` answers
+  `ProcessorModule::condition_seen`: the timeline away from a change; at the instant of one, for
+  a module the change's interrupt goes to, the old value before its interrupt, enabled inside it
+  and the new value after it, and for the writer the old value before its write and the new one
+  after. A module the change's interrupt does not go to reads the timeline, as before. Each
+  answer depends only on the reading module's own progress through the instant and on the fixed
+  timeline, so nothing another partition does reaches it. MEASURED: every WRITE, WROTE, FAILURE
+  and RECOVERY line of run.txt and run-dr.txt, as a multiset per run, is now printed by the twin
+  as the reference prints it. The twin's lines that differ from the reference's (unified diff,
+  + and - lines counted, the capture read as below) went from k 18, e 106, l 134, m 130, c 52,
+  d 0, r 5 on main `55ce042c` to k 16, e 96, l 124, m 120, c 48, d 0, r 4 with part (2) and
+  k 4, e 36, l 36, m 24, c 12, d 0, r 2 with part (3). Every line that still differs is the order
+  within the instant of a write, part (1): the WROTE line, the writer's own statements after its
+  write (SELF, SEND, and in run c its second WRITE), and in run e two STAT lines of s1.mac at 2.5
+  and 5.5 s that ours runs before s1.mac's RECOVERY of that instant, so they read `cond=0` where
+  the reference, having run the RECOVERY inside the write, prints `cond=1`. The capture: in runs
+  e, l and m one RECOVERY line of s1.mac at 3.5 s is cut into the last line of a console error box
+  ("| T (3.5), EV NLNF RECOVERY ...", run.txt :569, :849, :1080); the twin's reader takes the
+  line from there, and without it each of those runs counts one line more.
+- **Part (1), a design decision, not a fix.** The reference runs every interrupted module inside
+  the writer's `op_ima_obj_attr_set`, before the writer's next statement. Ours cannot do that as
+  things stand, and there are two ways it could: (a) **a synchronous nested invocation across
+  partitions** -- the writer's partition would run modules of other partitions in the middle of
+  one of its events, which breaks the rule the kernel's determinism rests on (a partition touches
+  only its own modules, and other partitions see its effects no earlier than its lookahead), so
+  results would depend on the thread schedule unless every partition stopped at the write; or (b)
+  **a zero-lookahead barrier per write** -- every partition stops at the write's instant, the
+  writer's event is split at the write, every recipient's interrupt runs, then the writer
+  resumes. That keeps determinism, but it costs a global barrier for every `condition` write and
+  a way to suspend a process in the middle of an executive, which the FSM engine does not have
+  (the reference's kernel does it on its own stack). With the Failure Recovery node the only
+  reference model that writes `condition` during a run, and parts (2) and (3) giving every read
+  and every interrupt the reference's values, what remains observable is only the order within
+  the instant: the writer's statements after the write run before the interrupted modules do,
+  where the reference runs them after; a module whose other event of that instant runs before its
+  interrupt for the change reads the old value, where the reference has already run the
+  interrupt and answers the new one (the two STAT lines above); and a module that takes no
+  interrupt for the change reads the new value for the whole instant. Which of (a) or (b), if either, is the owner's call; it is
+  recorded here and left.
+- **Tests:** `netlab_nlnf_probe_tests "[nlnf][k190]"` -- the writer's lines and errors against the
+  reference's counts, and the four kinds of condition line against run.txt and run-dr.txt as
+  multisets; `netlab_nlnf_probe_tests "[nlnf]"` pins ours (`sim/modules/model/tests/nlnf_probe_ours.hpp`);
+  in `netlab_process_tests`, "K150 a link's source, mode filtering and condition, read from inside
+  the run" reads a link at its change's instants before the reader's interrupt, with the
+  reference's reads before and after a change quoted (run.txt :705, :715, :719, :729).
 
 ### K191 — `op_topo_assoc` walks a module's input streams in another order
 
@@ -17280,28 +17364,28 @@ should not spend it again.
   includes `prg_mapping.h` first, as `fc_rtebrowse_supp.ex.c` does.
 - **Tests:** `netlab_refport_tests` `[k243]`, `netlab_refport_flow_gate`.
 
-### K244 — `gna_http_sess_info`'s `pkt_id` is a 32-bit integer here and a double in the reference
+### K244 — `gna_http_sess_info`'s `pkt_id` was a 32-bit integer here and a double in the reference
 
 - **Module:** apps (`sim/modules/apps/src/common.cpp`); found 2027-01-01 by
   `netlab_format_agreement_tests` `[k241]`, which compares every declared ICI attribute's kind with
   the reference's format file
-- **Status:** open 2027-01-01, VERIFIED BY RUNNING IT for the kind (the test reports it); no effect
-  on a result today, by reading: nothing of ours writes or reads the attribute
+- **Status:** closed 2027-01-02 by `sim/k244-pkt-id`, VERIFIED BY RUNNING IT -- the K244 test fails
+  on main `32db37f3` (the double is refused) and passes with `pkt_id` declared a double
 - **Reference:** `applications/gna_http_cli.pr.c:867` sets `pkt_id` to the cache packet id
   (`op_ici_attr_set (mgr_ici_ptr, "pkt_id", rcvd_cache_packet_id)`), and
-  `applications/gna_http_sess_info.ic.m` declares it `double`
+  `applications/gna_http_sess_info.ic.m` declares it `double` with no default
   (`sim/tools/opnet/ici_reference_defaults.tsv`).
-- **Ours:** `sim/modules/apps/src/common.cpp:185` declares `FieldDef::int_("pkt_id", 32)`. The
-  HTTP client (`sim/modules/apps/src/http.cpp:188-215`) writes `server_index`, `session_key` and
-  `http_command` and never `pkt_id`: it does not model the reference's cache path, the one writer.
-- **What differs:** the kind. A value of 2^31 or more, which the reference's double holds exactly
-  up to 2^53, would not fit ours.
-- **Observable:** none today. If the cache path is modelled, a cache packet id past 2^31 - 1 would
-  wrap or be refused here where the reference carries it.
-- **Tests:** `netlab_format_agreement_tests` `[k241]`, where it is pinned by this id in
-  `kind_is_an_open_finding()` and fails once it agrees without the pin removed. To close: declare it
-  a double (a one-line change in `sim/modules/apps/src/common.cpp`), red first with a value past
-  2^31 that must round-trip.
+- **Ours:** `sim/modules/apps/src/common.cpp` declares `FieldDef::real("pkt_id")`, with no default,
+  as the file does; until 2027-01-02 it was `FieldDef::int_("pkt_id", 32)`. The HTTP client
+  (`sim/modules/apps/src/http.cpp`) writes `server_index`, `session_key` and `http_command` and
+  never `pkt_id`: it does not model the reference's cache path, the one writer.
+- **What differs:** nothing, now. Before, the attribute refused a double and any value past
+  2^31 - 1, which the reference's double holds exactly up to 2^53.
+- **Observable:** none on a result, then or now: nothing of ours wrote or read the attribute. What
+  the fix makes possible is the cache path: an id past 2^31 now round-trips.
+- **Tests:** `netlab_apps_tests` `[k244]` (`tests/test_http.cpp`: 2^31 + 5 set as a double reads
+  back exactly); `netlab_format_agreement_tests` `[k241]`, which no longer pins it
+  (`kind_is_an_open_finding()` is empty).
 
 ### K245 — five ICI attributes the reference declares as a pointer to a struct carry the value here
 

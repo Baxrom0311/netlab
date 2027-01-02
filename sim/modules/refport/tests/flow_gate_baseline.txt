@@ -839,3 +839,24 @@ ovis_anim_ospfv3_manet_support.ex.c
 ovis_anim_radio_signal.pr.c
 ovis_anim_rxgroup.pr.c
 pnni_rte.pr.c                  conditional-uninitialized=1
+
+# The ATM SPVC configuration (sim/atm-spvc, 2027-01-02, Ubuntu clang version 21.1.8): the config
+# node's root oms_atm_spvx_conf, its parser atm_spvx_conf, and the background-traffic pair
+# ams_basetraf / oms_basetraf_src. Measured by flow_gate.counts_for itself. Every site is the
+# reference's own and is NOT patched (sim/modules/refport/CMakeLists.txt reads each, in its
+# -Wmaybe-uninitialized block where GCC also reports it):
+#   atm_spvx_conf.pr.c:2424, :2450 -Wconditional-uninitialized: `src_intf_tbl_index`,
+#     `dest_intf_tbl_index`, written through a pointer by ip_rte_subintf_from_layer2_mapping_get
+#     (:2402-2413) and read only under its `found` result, for a PVC with an IP end; no case here
+#     has one.
+#   atm_spvx_conf.pr.c:5089 -Wconditional-uninitialized: `stitch_src_objid`, the hard-PVx stitch
+#     read under `first_end_stump` false, which the assignment at :4717-4721 shares.
+#   ams_basetraf.pr.c:420 (three), :514, :747 -Wconditional-uninitialized: `my_qos_class`,
+#     `my_aal_type`, `my_vc_objid`, `dest_atm_addr`, `atm_conn_handle`, temporaries `wait`'s exit
+#     executive sets for the branch that reads them.
+#   oms_basetraf_src.pr.c:1331 -Wsometimes-uninitialized: `dest_atm_addr`, unset for a nil
+#     conversation and then written into the tracer packet.
+oms_atm_spvx_conf.pr.c
+atm_spvx_conf.pr.c             conditional-uninitialized=3
+ams_basetraf.pr.c              conditional-uninitialized=5
+oms_basetraf_src.pr.c          sometimes-uninitialized=1

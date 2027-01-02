@@ -213,6 +213,21 @@ oms_basetraf.ex.c	network_base_time_obtained.1	handle	once-flag for network_base
 oms_basetraf.ex.c	segm_info_pmh.4	handle	a pool handle from the kernel shim
 oms_basetraf.ex.c	tracer_pk_pmh.5	handle	a pool handle from the kernel shim
 oms_basetraf.ex.c	undefined_behavior.2	config	an environment attribute, read once (:2318)
+oms_basetraf_src.pr.c	basetraf_pkt_redundant	config	the simulation attribute `Tracer Packet Redundancy`, read once under found_sim_basetraf_delay (:2646-2652)
+oms_basetraf_src.pr.c	basetraf_pkt_repeat_num	config	the simulation attribute `Tracer Packets Per Interval`, read once under found_sim_basetraf_delay (:2636-2642)
+oms_basetraf_src.pr.c	bgutil_tracer_pkt_seq.5	network	a counter that hands out the next tracer packet's sequence number (:1148)
+oms_basetraf_src.pr.c	config_log_handle	handle	a log handle from the kernel shim (:2513)
+oms_basetraf_src.pr.c	config_log_handle_not_created	handle	once-flag: the log handle was created (:2511-2515)
+oms_basetraf_src.pr.c	found_sim_basetraf_delay	handle	once-flag guarding the read of four simulation attributes (:2600-2604)
+oms_basetraf_src.pr.c	line_seq_num.0	network	a counter that hands out the next line of the unrouted-demand report (:2379)
+oms_basetraf_src.pr.c	omsi_basetraf_cmo_defined.3	handle	once-flag: the event pool was defined (:1695-1698)
+oms_basetraf_src.pr.c	omsi_basetraf_cmo_h.2	handle	the handle of the traffic-event pool from the kernel shim (:1697)
+oms_basetraf_src.pr.c	omsi_basetraf_sim_duration.4	config	the simulation attribute `duration`, read once (:1686-1691)
+oms_basetraf_src.pr.c	rr_callback_registered	handle	once-flag: the route-recording callback was registered (:2806-2814)
+oms_basetraf_src.pr.c	rte_file_hndl.1	handle	a handle to the external route file from Oms_Ext_File_Handle_Get (:2365-2367)
+oms_basetraf_src.pr.c	rte_file_hndl.6	handle	a handle to the external route file from Oms_Ext_File_Handle_Get (:1122-1125)
+oms_basetraf_src.pr.c	sim_basetraf_delay	config	the simulation attribute `Background Traffic Start Delay`, read once under found_sim_basetraf_delay (:2606-2616)
+oms_basetraf_src.pr.c	traffic_growth_factor	config	the simulation attribute `Traffic Scaling Factor`, read once under found_sim_basetraf_delay (:2620-2628)
 oms_bgutil.ex.c	OmsI_Bgutil_Negative_Outcomes_from_IA_Pdf	network	this run already logged a negative inter-arrival outcome (:5282-5286)
 oms_bgutil.ex.c	OmsI_Bgutil_Negative_Outcomes_from_PK_Size_Pdf	network	this run already logged a negative packet-size outcome
 oms_bgutil.ex.c	OmsI_Bgutil_Results_Log_Limit	constant	initialised to 30 in its declaration and only compared
@@ -628,6 +643,8 @@ ams_traf_gen_v3.pr.c	global_actual_load_bits	constant	declared at file scope (:1
 ams_traf_gen_v3.pr.c	global_actual_load_pkts	constant	declared at file scope (:157) and never read or written
 ams_aal5_conn_v3.pr.c	ams_aal5_ete_data_global	network	the run's one end-to-end delay accumulator, every AAL5 connection of every node adding a sample and writing its variance (:61, :1056-1061)
 ams_aal5_conn_v3.pr.c	ams_aal5_ete_data_init	handle	once-flag: the accumulator above is initialised by the first AAL5 connection (:60, :758-761)
+atm_spvx_conf.pr.c	number_of_spvx_config	network	the count of configuration processes of the network still to finish parsing: each adds one in Init (:5902) and takes one in SPVX_Conf (:6193), the last wakes the sources
+atm_spvx_conf.pr.c	vc_ends_ordered_list	network	the ends of the network's hard VCs, inserted while the demands are parsed (:4414-4415, :5105-5106) and stitched into paths (:5645)
 pnni_overload_proc.pr.c	start_time.1	network	a row's overload start, read into a function static (:128) and used in the same row; a row whose read fails keeps the previous row's value, and two instances in two partitions would share it
 pnni_overload_proc.pr.c	stop_time.0	network	a row's overload stop, read into a function static (:129) and used in the same row; a row whose read fails keeps the previous row's value, and two instances in two partitions would share it
 smart_mac_support.ex.c	global_contenders_count_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
