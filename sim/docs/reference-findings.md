@@ -5560,6 +5560,38 @@ should not spend it again.
   (Release GCC 15.2, 2027-01-02) found all 22 reports byte-identical, udp-app-throughput's among
   them, and 0 of the suite's 141 statistics moved. Debug ASan/UBSan and Clang 21.1.8 passed.
 
+### W70 — the STB switches took automatic addresses where the scenarios configure four
+
+- **Module:** validate (the stb-ring builder) and ethernet (the bridge address)
+- **Status:** closed 2027-01-02, VERIFIED BY RUNNING IT -- two causes, both ours. The builder set
+  no port address, where `STB/initial`, `new_root` and `new_port_path_cost` configure the
+  `MAC Address` of `Switch Port Configuration` row 0 (port P0) on all four switches; and our
+  bridge took its address from the lowest-numbered *connected* port with a configured address,
+  where the reference's takes the lowest *row*, connected or not. SWITCH A's P0 has nothing on
+  it, so the second cause would have lost A's address even with the first fixed. Found by the
+  builder guard (`sim/tools/opnet/probes/ntm_attr_check.py` `sweep`, 2027-01-02).
+- **Reference:** `bridges/bridge_dispatch_v2.pr.m`: the port map parses every row's
+  `MAC Address`, an unconnected port's too (`port_mac_addr_arr [out_strm_index] =
+  stb_port_MAC_address_parse (row_objid)` in both of its branches), and
+  `stb_bridge_id_determine` takes the first configured entry from row 0. The scenarios' rows 0
+  hold 0000.0000.0000 (the fourth switch, `ROOT` in `initial`), 0.0.2 (the third), 0.0.a
+  (SWITCH A) and 0.0.29 (SWITCH B), so the reference's bridge identifiers order D < C < A < B.
+- **Ours:** `sim/modules/validate/src/case_stb_root_and_path_cost.cpp` (the four addresses);
+  `sim/modules/ethernet/src/bridge.cpp` (`choose_bridge_address()`, `build_port_map()`).
+- **The fix (2027-01-02):** the builder sets the four addresses in every scenario, and
+  `choose_bridge_address()` walks the rows in order, connected or not. Red first:
+  `netlab_builder_fidelity_tests` "W70" (no address set on any switch before the fix) and
+  `netlab_ethernet_tests` "W70: the bridge address is the lowest configured row's, connected or
+  not" (a four-port switch with row 0 unconnected at 10 and row 2 at 7 read 7 before the fix).
+- **What differs:** nothing since the fix. Until then ours ordered the switches D < C < B < A, in
+  the order the builder made them, against the reference's D < C < A < B.
+- **Observable:** none in a compared number, measured. The root is the same switch either way
+  (the lowest address in `initial`, the priority-30000 switch in the other two).
+  `netlab-validate run` of each stb case, Release GCC 15.2, 20 seeds, at `2b79767b`
+  (without W70) and `2059030e` (with it), 2027-01-02: all three reports byte-identical, 0 of 63
+  statistics moved, 21 pass on both sides. `sim/tools/dev/gates.sh` at `2059030e` against
+  `9de5b296` passed all three legs with the suite's 22 reports byte-identical.
+
 ### T17 — the go-back-N resend does not write the retransmission count here
 
 - **Module:** tcp
