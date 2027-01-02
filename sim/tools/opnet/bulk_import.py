@@ -15,7 +15,8 @@ tries, in order, and stops at the first stage that fails:
   source    is there C at all? (op_mko wrote nothing for six .pr.m)
   compile   the model's .pr.c, with the exact flags refport compiles ref/src/sink.pr.c with
             (the build's compile_commands.json): the warning bar, the verbatim-C relaxation,
-            -Werror, ASan and UBSan, through refport's own state-section launcher. A file that only
+            -Werror, ASan and UBSan, through refport's own state-section launcher; and for the
+            files ZERO_INIT lists, -ftrivial-auto-var-init=zero beside them (finding K166). A file that only
             fails the bar is compiled again with -w; what the bar raised beyond the relaxation is
             recorded per class and does not block.
   link      the model, every reference source its link closure needs (resolved against the
@@ -359,6 +360,33 @@ OWNED_ELSEWHERE = {
 }
 
 
+# Reference files the census compiles with -ftrivial-auto-var-init=zero (finding K166; rip_ng's
+# buffer is K164). Each reads a string attribute into a char array on its stack and uses it
+# without testing the read. Alone in the harness the attribute does not exist, the read fails and
+# writes nothing, and the string is whatever the stack held: an empty string while the stack
+# happened to be zero there, a different one after an unrelated change to the link line (K164),
+# or no terminator at all (under K165's `pattern` all three overran their arrays under ASan). A
+# row, and a digest at 1 or 2 threads, that the stack decides is no measurement. `zero` makes
+# the string "", the value the stack held when the first two rows were measured. The keys are
+# rel_std paths; the value says where the read is. land refuses a file listed here: the flag
+# would not travel with it into sim/modules/refport/cmake/bulk_models.cmake.
+ZERO_INIT_FLAG = '-ftrivial-auto-var-init=zero'
+ZERO_INIT = {
+    # atm_spvx_conf is compiled by refport by hand since sim/atm-spvc (main 7d797a42), so the census no
+    # longer builds it as a candidate and det_sweep.py names it and leaves it out; kept for a re-measure
+    # of a tree without that port.
+    'atm/atm_spvx_conf.pr.c':
+        ':920 `char pvx_filename[128]`, written only by the read of "SPVX Configuration File" at :939, '
+        'then strcmp (:942) and op_prg_gdf_read (:945)',
+    'generated:tcp/tcp_traffic_analyzer.pr.c':
+        ':175 `char pkt_proc_delay_dist_args[512]`, written only by the read of the node\'s "Segment Processing '
+        'Delay" at :255, then strcmp (:258) and oms_dist_load_from_string (:264)',
+    'rip/rip_ng.pr.c':
+        ':464 `char ripng_start_time[80]`, written only by the read of "Start Time" in "RIPng Parameters" at '
+        ':498, then oms_dist_load_from_string (:499); finding K164',
+}
+
+
 # The 3D network visualization (3DNV) examples whose whole behaviour sits under "is the
 # visualization on?" (Ovis_Network_Visualization_Is_Enabled). This product has none and answers no
 # (sim/modules/refport/src/ovis_shim.c), so each reaches its wait having done nothing -- as the
@@ -476,7 +504,7 @@ class Product:
         libs = re.search(r'  LINK_LIBRARIES = ([^\n]*)', body)
         out = shlex.split(flags.group(1)) if flags else []
         out += shlex.split(lflags.group(1)) if lflags else []
-        out = [a for a in out if not a.startswith('-Wl,--dependency-file')]
+        out = drop_linker_depfile(out)
         libs = shlex.split(libs.group(1)) if libs else []
         keep = []
         for a in libs:
@@ -489,6 +517,22 @@ class Product:
             keep.append(a)
         return out + ['-Wl,--start-group'] + [a for a in keep if a.endswith('.a')] + ['-Wl,--end-group'] + \
             [a for a in keep if not a.endswith('.a')]
+
+
+def drop_linker_depfile(args):
+    """The link line less CMake's linker depfile option (LINKER:--dependency-file=<DEP_FILE>, a path
+    relative to the build tree that the harness's link, run from its scratch dir, cannot write).
+    GCC spells it `-Wl,--dependency-file=F`, Clang `-Xlinker --dependency-file=F`; until 2027-01-02
+    only the first was dropped, and under Clang every harness link failed on it."""
+    out = []
+    for a in args:
+        if a.startswith('-Wl,--dependency-file'):
+            continue
+        if a.startswith('--dependency-file') and out and out[-1] == '-Xlinker':
+            out.pop()
+            continue
+        out.append(a)
+    return out
 
 
 def nm_symbols(path):
@@ -1166,7 +1210,10 @@ def measure(args):
         rel = rel_std(p).replace('generated:', '_generated/')
         beside = os.path.join(STD, os.path.dirname(rel_std(p).replace('generated:', '')))
         extra = [os.path.dirname(p), beside, os.path.join(STD, 'include')]
-        work.append((p, os.path.join(scratch, 'obj', rel + '.o'), product.c_cmd, extra))
+        cmd = product.c_cmd
+        if rel_std(p) in ZERO_INIT and not args.no_zero_init:
+            cmd = cmd + [ZERO_INIT_FLAG]
+        work.append((p, os.path.join(scratch, 'obj', rel + '.o'), cmd, extra))
     compiled = {}
     # ccache does not keep a FAILED compile, and a strict failure is followed by a lenient one, so
     # a re-run would compile a third of the corpus again; the verdicts are kept here instead, keyed
@@ -1442,8 +1489,9 @@ def measure(args):
             run_harness(model, row, mdir, exe)
             return run_node(model, row, mdir, exe)
         finally:
-            # 0.7 GB apiece with its debug information: 93 of them would fill the disk.
-            if os.path.exists(exe):
+            # 0.7 GB apiece with its debug information: 93 of them would fill the disk. --keep-harness
+            # keeps it, for a run of a few models (sim/tools/opnet/bulk/det_sweep.py).
+            if os.path.exists(exe) and not args.keep_harness:
                 os.remove(exe)
 
     def run_harness(model, row, mdir, exe):
@@ -1805,12 +1853,6 @@ CAUSE_DECISIONS = {
         'Left refused (2026-12-31): `haipe/haipe_support.ex.c` is in neither export of the reference -- only '
         '`include/haipe_support.h` is -- so this is a missing reference source, not a shim gap, and writing '
         'the support file from its header and seven callers is not a shim\'s work.'),
-    'digest differs between 1 and 2 threads': (
-        'Inherited from main, not a shim cause (2027-01-01): measured three times on main `71a68ab4` and '
-        'three times on `sim/shim-run-causes` `7eb59c6e`, GCC 15.2 Debug, the split on every run of both, and '
-        'the digests differ from run to run at one thread count as well. `tcp_traffic_analyzer.pr.c:175` reads '
-        'the stack buffer `pkt_proc_delay_dist_args[512]`, which no attribute of the census writes, so what it '
-        'reads is what the stack held (finding K165\'s measurement); the fix is K166 (a per-file zero-init).'),
 }
 
 
@@ -1958,6 +2000,11 @@ def render(meta, rows, devices):
     w('in its wait, and **det**, two instances on two partitions at 1 and at 2 threads with identical')
     w('digests. What stopped a model is its **first blocking cause**, and a cause is data: no reference file')
     w('was edited to get past one. `sim/tools/opnet/bulk_import.py` says how each stage is measured.')
+    w('%d file%s %s compiled with `%s` as well (`ZERO_INIT`, finding K166): %s. Each reads a string' % (
+        len(ZERO_INIT), '' if len(ZERO_INIT) == 1 else 's', 'is' if len(ZERO_INIT) == 1 else 'are', ZERO_INIT_FLAG,
+        ', '.join('`%s`' % k.replace('generated:', '') for k in sorted(ZERO_INIT))))
+    w('attribute into a stack buffer without testing the read, the attribute does not exist alone, and the')
+    w('row would otherwise be what the stack held.')
     w('')
     w('Measured %s.' % meta.get('measured', '?'))
     w('')
@@ -2268,6 +2315,11 @@ def land(args):
     files, headers = [], set()
     for m in models:
         files.append(uni[m]['src'])
+        if rel_std(uni[m]['src']) in ZERO_INIT:
+            raise SystemExit('bulk_import: land would take %s, which ZERO_INIT lists (finding K166: %s); the census '
+                             'compiles it with %s and the landing would not, so give the file that flag in '
+                             'sim/modules/refport/CMakeLists.txt first, or exclude %s' % (
+                                 rel_std(uni[m]['src']), ZERO_INIT[rel_std(uni[m]['src'])], ZERO_INIT_FLAG, m))
         for f in rows[m]['support']:
             files.append(os.path.join(GEN, f[10:]) if f.startswith('generated:') else os.path.join(STD, f))
         headers |= set(rows[m]['headers'])
@@ -2715,6 +2767,10 @@ def main(argv=None):
     p.add_argument('--only', default='')
     p.add_argument('--data', default='', help='write the measurement here, not bulk_import.tsv '
                    '(bulk_import_full_export.tsv for the full export)')
+    p.add_argument('--keep-harness', action='store_true', help='keep each model\'s harness executable in '
+                   'SCRATCH/h/MODEL (0.7 GB apiece: with --only)')
+    p.add_argument('--no-zero-init', action='store_true', help='compile the ZERO_INIT files as the rest '
+                   '(finding K166): the measurement of what that table changes, never the census')
     p = sub.add_parser('land')
     p.add_argument('--build', required=True, help='a configured build tree: its C flags, for the Clang pass')
     p.add_argument('--exclude', default='')
@@ -2723,6 +2779,10 @@ def main(argv=None):
     p.add_argument('--check', action='store_true')
     args = parser.parse_args(argv)
     if args.cmd == 'measure':
+        if args.no_zero_init and not args.data:
+            parser.error('--no-zero-init measures something other than the census: give --data')
+        if args.keep_harness and not args.only:
+            parser.error('--keep-harness keeps 0.7 GB per model: give --only')
         if args.data:
             global DATA
             DATA = os.path.abspath(args.data)

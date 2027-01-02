@@ -728,12 +728,13 @@ tap are refused, `InvalidObject`). Three things follow.
   was lost, both directions, each counted by its sending module.
 
 A link's `condition` read during the run answers the timeline at the reader's time
-(`kp::op_ima_obj_attr_get`); the reference's ATM models read it then
-(`atm/ams_atm_call_src_v3.pr.c:512`). `link_up` answers the same from outside.
+(`kp::op_ima_obj_attr_get`), and at the instant of a change as a node's does (below, K190 (3));
+the reference's ATM models read it then (`atm/ams_atm_call_src_v3.pr.c:512`). `link_up` answers
+the timeline from outside.
 
 **A node** failed or recovered with `Network::fail(node, t)` keeps a `condition` timeline under
 the same rules as a link's (alternating from its `condition`, strictly increasing, before the run),
-and a read of its `condition` answers from it. **At the instant of a change the read answers the new state, even for the process that writes the change and reads first**: the timeline is fixed before the run, so a writer that reads `condition` before its write at that instant reads the value it is about to write, where the reference's kernel would answer the old one until the write. The `node-link-fail` probe's `WRITE ... before=` line shows it (ours prints `before=0` for a failure at the failure's instant); it is a consequence of the pre-run timeline, not of the probe. Its interrupts are what they were: every module of
+and a read of its `condition` answers from it. **At the instant of a change the read answers what the reference's answers** (finding K190 (3), closed 2027-01-01, measured on every run of the `node-link-fail` probe): the reference runs the change's failure or recovery interrupts inside the writer's `op_ima_obj_attr_set`, interrupting before it disables and after it enables, so every FAILURE and RECOVERY line of the probe prints the object enabled, and the writer's read just before its write prints the old value. Ours answers a module the change's interrupt goes to from its own progress through the instant (`ProcessorModule::condition_seen`): the old value before its interrupt, enabled inside it, the new value after it; and the writer the old value before its write and the new one after. A module the change's interrupt does not go to reads the timeline -- in the reference it would read the old value before the write and the new one after it, an order ours does not have (K190 (1)). Every answer depends only on the reading module's own state and the fixed timeline, so it is the same in every partition and thread. **The writer takes no interrupt for its own write** (K190 (2), closed the same day): the reference cannot run the writer's own interrupt inside the writer's invocation and reports "Process is already within an invocation" in its place, once per write that changed the object (run.txt :362-372); ours drops the writer's own interrupt when it comes and reports "`<module>`: fail interrupt not executed: the process is already within an invocation (its own write of the condition)" (or `recover`). Its interrupts are otherwise what they were: every module of
 the node with `local only` or `network wide`, and every `network wide` module elsewhere, with the
 node as the source. It fails none of its links, as the reference's kernel does not: a node's
 `condition` alone is the node's.
@@ -1123,9 +1124,11 @@ Non-existing MAC address is provided as the destination address, ..."), at 1, 2 
 3 of 3 runs (GCC 15.2 Release, `3b5fc09a`), where in the one-partition run 467 frames reach the station in 1 s (`netlab_device_coverage_tests
 "[w53][determinism]"`). The pool is now the network's "MAC Addresses" table
 (`MacAddressTable`, `sim/modules/process/include/netlab/process/process.hpp`):
-network initialisations fill it (today one, `register_mac_addresses` in
+network initialisations fill it (`register_mac_addresses` in
 `sim/modules/ethernet/src/mac.cpp`, which registers every `ethernet_mac_v2` with the address pool
-from the network as built, resolves it and enters what it resolved), `Network::run_until` freezes
+from the network as built, resolves it and enters what it resolved, and since 2027-01-02
+`register_wlan_mac_addresses` in `sim/modules/wireless/src/builder.cpp`, which enters every
+native `wlan_mac`, finding K221), `Network::run_until` freezes
 it after the last network initialisation and before the first begin-simulation interrupt, and the
 shim builds the reference's descriptor from it. Every partition reads one content in any order,
 so a reader in one partition may ask about a MAC of another. The RPG models stay confined to one
@@ -1306,7 +1309,9 @@ category table. Each time it was one group: no model added since made a new one.
 join were `docsis_cmts` and `random_mobility_mgr`. The single group is the support
 packages': `oms_dist_support.ex.c`'s cache of distribution handles alone is reached by 27 models,
 `oms_data_def.ex.c`'s category table by 20 and `oms_auto_addr_support.ex.c`'s address table by
-13.
+13. On `sim/atm-spvc` (2027-01-02, the same kind of build), the four SPVC models
+(`sim/docs/atm.md`, section 20) bring it to 83 objects joining 61 of the 101 audited models, still
+one group. The distribution-handle cache is then reached by 30 models and the category table by 24.
 
 **The refusal is per object, not per group.** One group of 57 would confine every network that
 holds any two of them, for example a WLAN station and an `ip_traf_gen` that share nothing but a
@@ -1345,7 +1350,7 @@ single-model constraints first, and skips any constraint that joined nothing not
 A network of one such model reads as it did. An object is named only where it joined two
 different models:
 `netlab: note: --partitions 4 gives 3 partitions (4 without confinement):
-oms_dist_support.ex.c:known_dist_handle_mapping is one C object shared by 27 models, so dA and jB
+oms_dist_support.ex.c:known_dist_handle_mapping is one C object shared by 30 models, so dA and jB
 share one partition` (`netlab_cli_tests "two models that share an object*"`).
 
 ### 8.3c Confinement is a layout, not a refusal (2026-12-31)

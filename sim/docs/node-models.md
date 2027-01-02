@@ -880,19 +880,19 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **188** |
+| process models in the registry | **192** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **251** |
-| **D2** buildable today | **243** |
+| **D1** model-complete | **252** |
+| **D2** buildable today | **244** |
 | ...of which with transceivers, each run through the kernel by the D3 case | 217, holding 3609 / 3609 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
 | ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 18, through 28 models |
 | model-complete and refused by name | 8 |
 | partially covered | 122 |
-| no model at all | 28 |
-| exactly one model short | 58 |
-| ...of which D2 the moment that model lands | 36 |
-| ...of which transceiver-free | **18** |
+| no model at all | 27 |
+| exactly one model short | 57 |
+| ...of which D2 the moment that model lands | 35 |
+| ...of which transceiver-free | **17** |
 
 Refused by name although model-complete: `CS_uBR7223_docsis2_slip_gtwy_adv`,
 `CS_uBR7246_docsis4_slip2_gtwy_adv`, `comm_station_adv`, `docsis2_slip8_gtwy_adv`,
@@ -929,6 +929,16 @@ only by the census case.
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**The ATM SPVC configuration (`sim/atm-spvc`, on main `b137b080`), 2027-01-02:** the block above is
+`netlab_census --write` on that tree (GCC 15.2.0 Debug ASan/UBSan). Four models land:
+`oms_atm_spvx_conf` and its parser `atm_spvx_conf`, and the background-traffic pair
+`ams_basetraf` and `oms_basetraf_src` (`sim/docs/atm.md`, section 20). From main's block:
+registry 188 -> 192, D1 251 -> 252, D2 243 -> 244, no model 28 -> 27, one short 58 -> 57 (D2 at
+once 36 -> 35, transceiver-free 18 -> 17). **One device moves: `ATM_SPVx_Config` is D2**, and it is
+transceiver-free. `netlab_refport_tests "[spvc_order]"` runs it with three `atm4_crossconn_adv` to
+0.5 s and asserts what it does there: every switch's call control reads the sequencing mode it sets,
+and the network's PVX list holds the demands it parsed.
 
 **The bulk import's third landing (`sim/bulk-import-3`, on main `5c394002`), 2026-12-31:** the
 block above is `netlab_census --write` on that tree (GCC 15.2.0 Debug ASan/UBSan). Three models
@@ -3130,8 +3140,8 @@ writes, `sim/tools/opnet/census/native_defaults/table.tsv`, is generated, and
 
 | verdict | attributes |
 |---|---:|
-| agrees (the same value, the same distribution spelled otherwise, or the name of the symbol whose value it is) | 107, and 108 since K220 closed |
-| DIFFERS or KIND (ours a string and the `.pr.m`'s a number, or the reverse) | 33, and 32 since K220 closed |
+| agrees (the same value, the same distribution spelled otherwise, or the name of the symbol whose value it is) | 107; 108 since K220 closed, 109 since K221 closed |
+| DIFFERS or KIND (ours a string and the `.pr.m`'s a number, or the reverse) | 33; 32 since K220 closed, 31 since K221 closed |
 | not mirrored: no `.pr.m` of that name (our `atm_uni`, `fr_switch`, `of_datapath_v13`, the `ns3_*` and transceiver models), one that does not decode (`mpls_mgr`), or no attribute this rule matches | 408 |
 
 Of the 33, seven are fields of a row template, a compound whose default has no rows, which a node
@@ -3139,7 +3149,8 @@ that leaves the compound alone never reads (IS-IS's `Administrative Weight (Pref
 `Address Summarization`, OSPF's `External Route Information` and `Virtual Links`). The other 26
 are filed by model: `ip_dispatch`'s `gateway` (K220, verified by running a library router; closed 2026-12-30,
 branch `sim/ip-gateway-default`, which declares the `.pr.m`'s 1),
-`wlan_mac_interface` (K221), `mpls_config` (K222), `mpls_ldp_mgr` (K223), `ospf_v2` (K224), `bgp`
+`wlan_mac_interface` (K221, closed 2027-01-02, branch `sim/wlan-random-dest`, which declares
+the `.pr.m`'s -2, "Random"), `mpls_config` (K222), `mpls_ldp_mgr` (K223), `ospf_v2` (K224), `bgp`
 (K225, sixteen rows, none read by either side) and `isis` with `eigrp` (K226). Each is aligned in
 a PR of its own, measured; `ip_dispatch` first.
 
