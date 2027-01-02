@@ -5539,6 +5539,27 @@ should not spend it again.
   link's serialisation), and its traffic sums count packets, not instants. Debug ASan/UBSan (139
   tests) and Clang 21.1.8 passed.
 
+### W69 — udp-app-throughput's inter-repetition times were the row default, not the scenario's `constant (0)`
+
+- **Module:** validate (the udp-app-throughput builder)
+- **Status:** closed 2027-01-02, VERIFIED BY RUNNING IT -- the cause was ours: the builder left the
+  profile's and its application row's `Inter-repetition Time` at the row default,
+  `exponential (300)`, where `NLUDP-vconf.nt.m` sets `constant (0)` on both. The case notes
+  listed the reference's `constant (0)` and said nothing of ours, which read as a correspondence
+  that was not there. Found by the builder guard (`sim/tools/opnet/probes/ntm_attr_check.py`
+  `sweep`, 2027-01-02).
+- **The fix (2027-01-02):** both set to `constant (0)`, red first (`netlab_builder_fidelity_tests`,
+  "W69": two failures before the fix, `"exponential (300)" == "constant (0)"`).
+- **Reference:** the `Profile Config` node of `NLUDP-vconf.nt.m` (written by the case's generator,
+  `sim/validation/cases/udp-app-throughput.md`, "The reference side"); the row default is
+  `profile_config.pr.m`'s.
+- **Ours:** `sim/modules/validate/src/case_udp_app_throughput.cpp`.
+- **What differs:** nothing since the fix. Until then the two strings differed and no number could
+  show it: with `Number of Repetitions` `constant (0)` on both sides neither is ever drawn.
+- **Observable:** none, measured: `sim/tools/dev/gates.sh` at `2b79767b` against main `9de5b296`
+  (Release GCC 15.2, 2027-01-02) found all 22 reports byte-identical, udp-app-throughput's among
+  them, and 0 of the suite's 141 statistics moved. Debug ASan/UBSan and Clang 21.1.8 passed.
+
 ### T17 — the go-back-N resend does not write the retransmission count here
 
 - **Module:** tcp
