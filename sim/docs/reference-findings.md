@@ -16632,11 +16632,12 @@ should not spend it again.
   each packet from above `:329-333` draws a destination from the address package
   (`oms_aa_dest_addr_get_core`) when it is -2, and uses the attribute's value otherwise.
 - **Ours:** until 2027-01-02 `sim/modules/wireless/src/builder.cpp` declared -1, "broadcast", and
-  sent every packet to the attribute's value. Now `builder.cpp:44` declares -2 with the symbol
-  "Random", and `WlanMacInterface::packet_destination` (`:98`) draws each packet's destination
-  with `draw_random_destination` (`:123`, the package's loop) from the network's MAC Addresses
+  sent every packet to the attribute's value. Now `sim/modules/wireless/src/builder.cpp:44` declares -2
+  with the symbol "Random", and `WlanMacInterface::packet_destination`
+  (`sim/modules/wireless/src/builder.cpp:98`) draws each packet's destination with
+  `draw_random_destination` (`sim/modules/wireless/src/builder.cpp:123`, the package's loop) from the network's MAC Addresses
   table, which the native WLAN MACs join by the network initialisation
-  `register_wlan_mac_addresses` (`:142`) and in which a MAC in a bridge's node is an invalid
+  `register_wlan_mac_addresses` (`sim/modules/wireless/src/builder.cpp:142`) and in which a MAC in a bridge's node is an invalid
   destination. `WlanBuilder` still sets -1 unless told otherwise
   (`sim/modules/wireless/include/netlab/wireless/builder.hpp:118`, `StationOptions::
   traffic_destination`): the builder's default, kept for the cases pinned on it
