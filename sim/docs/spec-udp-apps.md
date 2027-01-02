@@ -1892,7 +1892,7 @@ rows carry `constant (4)`; we transcribe `constant (4)` throughout.
 Each row: `Codec Type`, `Name`, `Frame Size`, `Lookahead Size`, `DSP Processing Ratio` (1.0 unless
 stated; menu 1.0/1.1/1.2/1.5/1.8/2.0), `Coding Rate`, `Speech Activity Detection` (the `(silence)`
 variants have it Enabled, i.e. silence rate 0), `Equipment Impairment Factor (Ie)` (`unknown` = flow
-analysis only), `Packet Loss Robustness Factor (Bpl)` (`default`; G.711 4.3, G.711 App.I 25.1,
+analysis only, on fifteen rows; the other fifteen carry a number `[corrected, finding W68]`), `Packet Loss Robustness Factor (Bpl)` (`default`; G.711 4.3, G.711 App.I 25.1,
 G.729 A (silence) 19.0, G.723.1 6.3K (silence) 16.1, GSM EFR 10.0).
 
 `Bpl` is `default` on every row but **five**. `[corrected, findings P10 and P15]` This paragraph and the code both
@@ -1918,8 +1918,8 @@ copies differ. `[F: application_config.pr.m, raw bytes]`
 |---|---|---|---|---|
 | G.711, G.711 (silence), G.711 App.I, G.711 App.I (silence) | PCM | 10 ms | 0 | 64 kbps |
 | G.729 A, G.729 A (silence) | CS-ACELP | 10 ms | 5 ms | 8 kbps |
-| G.723.1 5.3K (+silence) | ACELP | 30 ms | 7.5 ms | 5.3 kbps |
-| G.723.1 6.3K (+silence) | MP-MLQ | 30 ms | 7.5 ms | 6.3 kbps |
+| G.723.1 5.3K (+silence) | ACELP | 30 ms | 7.5 ms | the symbol `5.3 Kbps` = 5333.3333 bit/s `[corrected, finding W68]` |
+| G.723.1 6.3K (+silence) | MP-MLQ | 30 ms | 7.5 ms | the symbol `6.3 Kbps` = 6333.3333 bit/s `[corrected, finding W68]` |
 | GSM FR (+silence) | RPE-LTP | 20 ms | 0 | 13 kbps |
 | GSM EFR (+silence) | ACELP | 20 ms | 0 | 12.2 kbps |
 | GSM HR (+silence) | VSELP | 20 ms | 0 | 8 kbps (one row lists 13 kbps) |
