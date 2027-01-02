@@ -5502,6 +5502,43 @@ should not spend it again.
   in 5 of 9) and +2.55 % under the name key (1.71 to 3.09; mean z 4.72; outside in 4 of 9). The
   difference is in all 18 runs; which side of the band it falls is the draw's.
 
+### W67 — the RIP and OSPF routers forwarded with no CPU time; the reference's routers serve every datagram in 20 µs
+
+- **Module:** validate (the builders of rip-convergence and ospf-convergence)
+- **Status:** closed 2027-01-02, VERIFIED BY RUNNING IT -- the cause was ours, in the two builders:
+  both set `Datagram Forwarding Rate` -1 (Efficiency Mode, no forwarding-CPU service) on every
+  router, where the reference's router node models promote Central Processing at 50 000
+  packets/s and neither scenario changes it. The OSPF builder's comment called -1 "the reference's
+  default too". Found by the builder guard (`sim/tools/opnet/probes/ntm_attr_check.py` `sweep`,
+  2027-01-02): the value is in no record of either network, so it is not a value the scenario set.
+- **The cause and the fix (2027-01-02):** `slip8_gtwy_adv.nd.m` (rip-convergence's routers) and
+  `ethernet4_slip8_gtwy_adv.nd.m` (the parent of ospf-convergence's `ethernet4_slip8_gtwy`, whose
+  `.nd.d` does not override it) both hold `Processing Scheme` = Central Processing and, after the
+  name `Datagram Forwarding Rate`, the double `40 e8 6a 00 00 00 00 00` = 50 000. It is the
+  node-model override `sim/docs/ip.md` already records for ip-forward-chain's routers (measured
+  there as `IP.Processing Delay` = 2.0e-5 s on a router left alone). Both builders now set Central
+  Processing at 50 000 packets/s, red first (`netlab_builder_fidelity_tests`, "W67: the RIP and
+  OSPF routers forward at their node model's 50000 packets/s": nine failures before the fix, one
+  per router, `"-1" == "50000"`).
+- **Reference:** `slip8_gtwy_adv.nd.m` and `ethernet4_slip8_gtwy_adv.nd.m` (the promoted
+  `IP Processing Information`); the service it gives is `ip_dispatch.pr.m`'s central CPU, one
+  service of `1/Datagram Forwarding Rate` per datagram (`sim/docs/ip.md`).
+- **Ours:** `sim/modules/validate/src/case_rip_convergence.cpp` and
+  `sim/modules/validate/src/case_ospf_convergence.cpp`, `kRouterForwardingPps`; the CPU is
+  `sim/modules/ip/src/central_cpu.cpp`.
+- **What differs:** nothing since the fix. Until then every datagram a router took in was served at
+  once here and after 20 µs in the reference.
+- **Observable:** measured by `sim/tools/dev/gates.sh` at `863b02d7` against main `79bca0a0`
+  (Release GCC 15.2, 60 seeds of rip-convergence and 10 of ospf-convergence a side, 2027-01-02):
+  5 of the suite's 141 statistics moved, all five rip-convergence pre-break convergence times,
+  each by 0.06 to 0.13 ms on its mean (r0 12.182219 -> 12.182314 s, r1 9.913323 -> 9.913387,
+  r2 8.393054 -> 8.393105, r3 9.370116 -> 9.370200, r4 11.849754 -> 11.849881), four toward the
+  reference and r1 away, every one still inside its band; the case's other 67 numbers, its tables
+  and hop counts, are equal. ospf-convergence's report is byte-identical: its durations are
+  differences, in which a delay common to both ends cancels (the case notes show it for the
+  link's serialisation), and its traffic sums count packets, not instants. Debug ASan/UBSan (139
+  tests) and Clang 21.1.8 passed.
+
 ### T17 — the go-back-N resend does not write the retransmission count here
 
 - **Module:** tcp

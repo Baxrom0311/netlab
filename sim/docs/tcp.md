@@ -460,7 +460,6 @@ link `ip`.
 - **PLB** (Protective Load Balancing, `tcp_plb_*`): there is no flow-label rehash to drive.
 - **AccECN, L4S, ECT(1)**: not ported.
 - **PRR without SACK**: the reference's recovery runs.
-- **A DCTCP oracle run**: the ns-3 program has no marking queue disc configured; not done.
 - **Linux `undo_cwnd`** (spurious-retransmission undo, for all three): there is no undo
   machinery (no timestamps-based or D-SACK detection of a spurious recovery).
 - **HyStart++** (RFC 9406), and every other algorithm (BBR came with issue #298, below).
@@ -546,6 +545,86 @@ Findings, each with its evidence; none is tuned away.
   and 10.20 s, by up to 0.094 in the index -- and moved the mean from 0.007 above ns-3's to 0.007
   below it.
 
+### DCTCP: oracle comparison, ns-3.46 `TcpDctcp` on the dumbbell
+
+The oracle is `~/netlab-oracles/ns3/tcp-dctcp-dumbbell/dctcp_dumbbell.cc`, derived from the CUBIC
+one above (outside the repository: an oracle, not an import), built the same way; `make_ref.sh`
+beside it wrote `sim/validation/reference/tcp-dctcp-dumbbell/ns3.ref` on 2027-01-01 (UTC; its
+header records the source's sha256, `822dce81...`). The dumbbell is the CUBIC one with DCTCP on
+every node and the bottleneck marking: RFC 8257 section 3.1's step, CE on an ECT frame that finds
+K or more frames waiting behind the one on the wire. In ns-3 that is a DropTail device queue of
+one packet behind a `RedQueueDisc` with QW 1, MinTh = MaxTh = K - 1, **Gentle off**, ECN, no hard
+drop and a limit of 49, so both sides drop a frame that finds 50 waiting. Ours: the harness's
+marker (`sim/testing/include/netlab/testing/bottleneck_router.hpp`), `netlab_tcp_cc_oracle`
+(`tests/test_dctcp_oracle.cpp`), measured 2027-01-02 in a GCC 15.2 Release build of
+`sim/dctcp-oracle` (off main `898e4f97`).
+
+**Gentle has to be off.** ns-3's `RedQueueDisc` defaults to Gentle on, and then MinTh = MaxTh is
+not a step: from MaxTh to twice MaxTh it marks with a probability rising from MaxP to 1
+(`red-queue-disc.cc`, `CalculatePNew`). The first oracle run (2027-01-01) had the default and
+marked about half as often as the step does (K 20: 1 846 frames in [20, 60) s against 4 088),
+with the queue 4 ms longer; against it ours read +108 % in marks. The numbers below are all with
+Gentle off.
+
+| one flow | K = 20, ns-3.46 | ours | K = 10, ns-3.46 | ours |
+|---|---|---|---|---|
+| goodput (bit/s) | 9 720 388 | 9 720 388 | 9 720 388 | 9 720 388 |
+| mean cwnd (bytes) | 80 261.7 | 79 535.8 (-0.90 %) | 65 794.5 | 65 333.7 (-0.70 %) |
+| max cwnd (bytes) | 83 203 | 83 220 (+0.02 %) | 68 612 | 68 620 (+0.01 %) |
+| frames marked in [20, 60) s | 4 088 | 3 847 (-5.9 %) | 4 439 | 4 419 (-0.45 %) |
+| mean wait, arrival to start of transmission (ms) | 21.155 | 21.805 (+3.1 %) | 9.289 | 10.135 (+9.1 %) |
+| drops / fast recoveries / timeouts (whole run) | 26 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+| two flows, K = 20, the second started at 9.90 ... 10.20 s (six-run means) | ns-3.46 | ours |
+|---|---|---|
+| Jain's index | 0.9994 (0.9987 ... 0.9999) | 0.9973 (0.9861 ... 1.0000) |
+| sum of goodputs | the link | the link, in every run |
+| sum of the two mean windows (bytes) | 81 559 | 79 785 (-2.2 %) |
+| frames marked in [20, 60) s | 6 870 | 6 311 (-8.1 %) |
+| mean wait (ms) | 21.025 | 21.630 (+2.9 %) |
+| drops (whole run) | 26, all in the first flow's slow start | 0 |
+
+Findings, each with its evidence; none is tuned away.
+
+- **D1. The single flow agrees.** The same goodput, the window within 1 % and its maximum within
+  17 bytes, at both thresholds.
+- **D2. Ours holds the queue a little longer and marks a little less.** The wait is longer by
+  0.65 ms at K 20, 0.85 ms at K 10 and 0.6 ms in the two-flow runs (about half a frame time,
+  1.2 ms), and the marks are fewer by 6 % at K 20, 0.45 % at K 10 and 8 % with two flows. Both
+  sides mark on the same count, frames waiting at the arrival, so a longer queue with fewer marks
+  is not explained by the rule. Where the reasoning stops: neither side's per-frame queue was
+  traced against the other's. Recorded, not explained.
+- **D3. ns-3 loses 26 frames in slow start at K 20; ours loses none. The cause is ns-3's
+  receiver, not the queue and not the window.** Checked in the order the three could be:
+  (1) **the queue's hard limit is the same:** ns-3's queue disc holds 49 and its device queue 1,
+  so the 50th waiting frame is dropped, as ours drops a frame that finds 50 waiting
+  (`bottleneck_router.hpp`, `port.limit`); (2) **ns-3 does drop on the limit with UseHardDrop
+  false:** UseHardDrop governs only RED's own forced decision; the internal queue's limit drops
+  whatever it says (`red-queue-disc.cc`, `DoEnqueue`); (3) **the initial window and threshold
+  are the same:** IW 10 on both, ssthresh unbounded on both (ns-3 `InitialSlowStartThreshold`
+  UINT32_MAX). What differs is the first ACK: ns-3's receiver acknowledges the first data segment
+  at once ("Always respond to first data packet to speed up the connection",
+  `tcp-socket-base.cc:2387` and `:2441`, where the handshake completes), so its first ACK covers one
+  segment (14 600 -> 16 060 bytes at 1.085275 s) and every later ACK pairs segments a segment
+  later; ours follows the reference, which counts segments from the first
+  (`tcp/tcp_conn_v3.pr.c:5641-5659`, `tcp_seg_and_timer_based_ack_schedule`), so its first ACK
+  covers two (14 600 -> 17 520 at 1.086446 s). Each ns-3 round therefore acknowledges a segment
+  fewer: the windows at the ends of the first three rounds are 10, 19 and 37 segments in ns-3 and
+  10, 20 and 40 in ours. A slow-start round builds a queue about as long as its increase, so ours
+  first finds 20 waiting in the third round (first mark 1.153478 s) and ns-3 only in the fourth
+  (1.194314 s). Each reacts about 67 ms after its first mark, ours at 79 segments and ns-3 at 111,
+  and 111 is past the 86 that the path (36) and the queue (50) hold: ns-3 drops from 1.230362 to
+  1.259201 s; ours' queue peaks at 42. The threshold shows it: in ns-3, K 17 puts the first marks
+  in the third round and loses nothing; K 18 marks once there, at 1.148709 s, and still loses 23;
+  K 19, 20 and 21 first mark in the fourth and lose 24, 26 and 28 (`--stop=3 --trace=1`, the same
+  build). At K 10 both mark early enough and neither loses anything. Why ns-3 did not react to the
+  single mark at K 18 was not traced. Not our defect, so no finding is filed and
+  `test_dctcp.cpp`'s no-drop assertion stands; the slow start is pinned in
+  `test_dctcp_oracle.cpp` with ns-3's figures beside ours.
+- **D4. The two-flow share is phase-sensitive, as with CUBIC (C5).** Ours moves from 0.9861
+  (second flow at 10.10 s) to 1.0000, ns-3 from 0.9987 to 0.9999; one run's split says little,
+  and the six-run means are within 0.0021. DCTCP's share is much more even than CUBIC's in both.
+
 ### Tests
 
 | file | what it pins |
@@ -554,7 +633,8 @@ Findings, each with its evidence; none is tuned away.
 | `test_cubic.cpp` | Linux's cube root against `std::cbrt` and K for W_max 100; the window after one loss inside W(t - RTT) .. W(t + RTT) of RFC 9438 eq. 1 for 12 s, and at W_max at t = K; the Reno-friendly region growing 8/15 segment a round trip; fast convergence (W_max = cwnd (1 + beta) / 2) and its plateau; a timeout resetting the epoch |
 | `test_prr.cpp` | ns-3's `tcp-prr-recovery-test.cc`, all six rows, translated; RFC 6937's shape of a whole recovery (one segment sent for every two delivered, ending at ssthresh) |
 | `test_dctcp.cpp` | ns-3's `tcp-dctcp-test.cc` "DCTCP falls to New Reno for slowstart" and case 3 (ECE only on the ACK of a CE segment, with the delayed ACK flushed first), `tcp-dctcp-loss-test-suite.cc` (a loss halves at alpha 0); alpha's EWMA step by step and at F = 1/2; the Reno fall-back; one DCTCP flow on a K = 20 step-marking dumbbell: no drop, no recovery, the link full, the window near BDP + K |
-| `test_cc_oracle.cpp` | the three tables above against `ns3.ref`, and a two-flow CUBIC run bit-identical at 1/2/4 partitions x 1/2/4/8 threads (`[.oracle]`, ctest `netlab_tcp_cc_oracle`) |
+| `test_cc_oracle.cpp` | the three CUBIC tables above against `ns3.ref`, and a two-flow CUBIC run bit-identical at 1/2/4 partitions x 1/2/4/8 threads (`[.oracle]`, ctest `netlab_tcp_cc_oracle`) |
+| `test_dctcp_oracle.cpp` | the two DCTCP tables above against `tcp-dctcp-dumbbell/ns3.ref`, with the tolerances measured there; one flow's slow start at K 20 (the window's rounds 10, 20 and 40 segments, the first mark in [1.15, 1.16) s, the queue under 50, no drop; D3); a two-flow DCTCP run, its marks and every frame's arrival and start, bit-identical at 1/2/4 partitions x 1/2/4/8 threads (`[.oracle]`, ctest `netlab_tcp_cc_oracle`) |
 
 The packetdrill scripts (issue #294's optional item) were not translated.
 
