@@ -5550,9 +5550,9 @@ should not spend it again.
   `sweep`, 2027-01-02).
 - **The fix (2027-01-02):** both set to `constant (0)`, red first (`netlab_builder_fidelity_tests`,
   "W69": two failures before the fix, `"exponential (300)" == "constant (0)"`).
-- **Reference:** the `Profile Config` node of `NLUDP-vconf.nt.m` (written by the case's generator,
-  `sim/validation/cases/udp-app-throughput.md`, "The reference side"); the row default is
-  `profile_config.pr.m`'s.
+- **Reference:** `profile_config.pr.m` (the row default `exponential (300)`), and the
+  `Profile Config` node of `NLUDP-vconf.nt.m`, written by the case's generator
+  (`sim/validation/cases/udp-app-throughput.md`, "The reference side").
 - **Ours:** `sim/modules/validate/src/case_udp_app_throughput.cpp`.
 - **What differs:** nothing since the fix. Until then the two strings differed and no number could
   show it: with `Number of Repetitions` `constant (0)` on both sides neither is ever drawn.
