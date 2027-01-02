@@ -264,3 +264,27 @@ TEST_CASE("an unconnected switch port registers no statistics", "[bridge][stats]
         CHECK(n.s.n().local_stat(n.sw.macs[3], name) == nullptr);
     }
 }
+
+// Finding W70. The bridge address is the configured `MAC Address` of the port with the lowest ROW
+// index among the ports that have one, connected or not: the reference parses an unconnected
+// port's row as well (`port_mac_addr_arr [out_strm_index] = stb_port_MAC_address_parse (row_objid)`
+// in both the "not in use" and the "in use" branch of the port map) and stb_bridge_id_determine
+// takes the first configured entry from row 0 (bridges/bridge_dispatch_v2.pr.m; the attribute's
+// own description says "lowest port number (row index)"). STB-initial configures switch A's row
+// 0, a port with nothing on it. Ours walked the used ports only, so it took a later row's address,
+// or none.
+TEST_CASE("W70: the bridge address is the lowest configured row's, connected or not", "[bridge][init][w70]") {
+    Scenario s(1);
+    std::vector<StationNode> st;
+    for (int i = 0; i < 3; ++i) st.push_back(add_test_station(s, std::string("H") + std::to_string(i)));
+    SwitchNode sw = s.build->add_switch("SW", 4, 0, SwitchOptions{FastStart::Default});
+    for (int i = 0; i < 3; ++i) s.build->connect(st[static_cast<std::size_t>(i)].port, sw.ports[static_cast<std::size_t>(i + 1)], LinkSpec{});
+    s.n().set_attr(sw.dispatch, "Port Configuration.0.MAC Address", process::AttrValue{std::int64_t{10}});
+    s.n().set_attr(sw.dispatch, "Port Configuration.2.MAC Address", process::AttrValue{std::int64_t{7}});
+    REQUIRE(s.n().run_until(SimTime::from_seconds(0.001)));
+    auto* d = proc_of<BridgeDispatch>(s.n(), sw.dispatch);
+    REQUIRE(d != nullptr);
+    CHECK(d->shared().num_ports == 3);
+    CHECK(d->shared().bridge_address == 10);
+    CHECK(d->shared().bridge_id == make_bridge_id(32768, 10));
+}

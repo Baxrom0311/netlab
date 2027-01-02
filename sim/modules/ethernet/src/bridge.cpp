@@ -387,6 +387,7 @@ void BridgeDispatch::build_port_map() {
         p.cost = static_cast<int>(attr_int(self_, prefix + "Cost", kCostLinkSpeedBased));
         const std::int64_t cfg_addr = attr_int(self_, prefix + "MAC Address", -1);
         p.mac_address_configured = cfg_addr >= 0;
+        if (p.mac_address_configured) p.mac_address = cfg_addr;  // an unconnected row's too (W70)
         p.fast_start = static_cast<FastStart>(attr_int(self_, prefix + "Fast Start Mode", 2));
         p.link_type = static_cast<LinkType>(attr_int(self_, prefix + "Link Type", 0));
         p.type = static_cast<PortType>(attr_int(self_, prefix + "VLAN Parameters.Port Type", -1));
@@ -435,10 +436,16 @@ void BridgeDispatch::build_port_map() {
 void BridgeDispatch::choose_bridge_address() {
     EthShared* eth = shared_->eth;
     std::int64_t address = kUninitAddr;
-    // A configured port MAC address wins (lowest-numbered configured port).
-    for (int n = 1; n <= shared_->num_ports && address == kUninitAddr; ++n) {
-        const PortInfo* p = shared_->port_by_number(n);
-        if (p != nullptr && p->mac_address_configured) address = p->mac_address;
+    // A configured port MAC address wins: the lowest ROW's, whether its port is connected or not.
+    // Finding W70: the reference parses every row's `MAC Address`, an unconnected port's too
+    // (`port_mac_addr_arr [out_strm_index] = stb_port_MAC_address_parse (row_objid)` in both
+    // branches of its port map), and stb_bridge_id_determine takes the first configured entry
+    // from row 0 (bridges/bridge_dispatch_v2.pr.m). This walked the used ports by port number
+    // until W70, so an unconnected row's address was never the bridge's.
+    for (const PortInfo& p : shared_->ports) {
+        if (!p.mac_address_configured) continue;
+        address = p.mac_address;
+        break;
     }
     if (address == kUninitAddr) {
         // The first connected port's MAC address with the 16 "unknown OUI" bits set, so that an

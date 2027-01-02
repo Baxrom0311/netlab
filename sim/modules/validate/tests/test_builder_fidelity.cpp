@@ -104,3 +104,30 @@ TEST_CASE("W69: udp-app-throughput's inter-repetition times are the .nt.m's cons
     CHECK(app.back() == "constant (0)");
     CHECK(values(rs, "Profile Config", "Profile Configuration/row_0", "Number of Repetitions").back() == "constant (0)");
 }
+
+// Finding W70. The STB scenarios configure one port MAC address on each switch, in the row of
+// port P0: 0000.0000.0000 on the fourth switch (ROOT in `initial`, SWITCH D after), 0.0.2 on the
+// third (SWITCH C, then ROOT), 0.0.a on SWITCH A and 0.0.29 on SWITCH B (`Switch Port
+// Configuration` row 0 `MAC Address` in STB-initial.nt.m, STB-new_root.nt.m and
+// STB-new_port_path_cost.nt.m). A configured address is the bridge's address, so these four fix
+// the bridge identifiers' order: D < C < A < B. The builder configured none and took its
+// automatic pool, in creation order D, C, B, A.
+TEST_CASE("W70: each STB switch configures the reference's port P0 MAC address", "[fidelity][w70]") {
+    struct Sw {
+        const char* initial;
+        const char* later;
+        const char* address;
+    };
+    static constexpr Sw kSw[] = {{"ROOT", "SWITCH D", "0"}, {"SWITCH C", "ROOT", "2"}, {"SWITCH A", "SWITCH A", "10"},
+                                 {"SWITCH B", "SWITCH B", "41"}};
+    for (const char* id : {"stb-initial", "stb-new-root", "stb-new-port-path-cost"}) {
+        const auto rs = built(id);
+        for (const Sw& w : kSw) {
+            const std::string node = std::string(id) == "stb-initial" ? w.initial : w.later;
+            INFO(id << " " << node);
+            const auto a = values(rs, node, "eth_switch", "Port Configuration.0.MAC Address");
+            REQUIRE(!a.empty());
+            CHECK(a.back() == w.address);
+        }
+    }
+}
