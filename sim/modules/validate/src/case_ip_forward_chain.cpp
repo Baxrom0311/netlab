@@ -442,6 +442,7 @@ Result<RunOutcome> run_ip_forward_chain(const RunRequest& rq) {
     // engine needs. The requested count is honoured and the effective one reported.
     const std::uint32_t parts = rq.partitions == 0 ? 1u : rq.partitions;
     Network net({.seed = rq.seed, .partitions = parts, .threads = rq.threads});
+    observe_network(net);
     ip::register_models(net);
     (void)net.models().add(std::string(kModelTrafGen),
                            [] { return std::unique_ptr<Process>(std::make_unique<RawIpTrafficGen>()); });

@@ -198,6 +198,7 @@ Result<RunOutcome> run_wlan_pcf_vs_dcf(const RunRequest& rq) {
     wireless::WirelessShared shared;
     process::Network net({.seed = rq.seed, .partitions = rq.partitions == 0 ? 1u : rq.partitions,
                           .threads = rq.threads});
+    observe_network(net);
     auto nodes = build_wlan_pcf_vs_dcf(net, shared);
     if (!nodes) return std::unexpected(nodes.error());
     if (auto r = net.run_until(SimTime::from_seconds(c.duration_s)); !r)

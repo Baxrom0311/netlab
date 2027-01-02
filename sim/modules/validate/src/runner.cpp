@@ -253,6 +253,7 @@ Result<RunOutcome> run_mm1(const RunRequest& rq) {
     const auto chains = static_cast<std::uint32_t>(chains_d);
 
     process::Network net({.seed = rq.seed, .partitions = rq.partitions, .threads = rq.threads});
+    observe_network(net);
     process::models::register_std_models(net.models());
     process::ModuleAttrs sa;
     sa.process_model = "simple_source";
@@ -407,6 +408,7 @@ Result<RunOutcome> run_eth_coax_bus(const RunRequest& rq) {
     // this case cannot have.
     const std::uint32_t eff_partitions = 1;
     process::Network net({.seed = rq.seed, .partitions = eff_partitions, .threads = rq.threads});
+    observe_network(net);
     ethernet::EthShared shared;
     ethernet::EthBuilder b(net, shared);
     // The medium and every tap must share a partition: the lookahead between taps is the tap
@@ -463,6 +465,19 @@ Result<RunOutcome> run_eth_coax_bus(const RunRequest& rq) {
 // the same way - same meta, same configuration hash. A second copy of that hash would be a second
 // definition of "the same run", so there is one.
 Result<results::RunWriter> make_run_writer(const RunRequest& rq) { return make_writer(rq); }
+
+namespace {
+NetworkObserver& network_observer() {
+    static NetworkObserver o;
+    return o;
+}
+}  // namespace
+
+void set_network_observer(NetworkObserver o) { network_observer() = std::move(o); }
+
+void observe_network(process::Network& net) {
+    if (const auto& o = network_observer()) o(net);
+}
 
 void RunnerRegistry::add(std::string name, CaseRunner r) { runners_[std::move(name)] = std::move(r); }
 
